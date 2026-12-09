@@ -3,7 +3,7 @@
 //   dist/tao-signer-online.html  – für das Online-Gerät. Verbindet sich nur mit den Bittensor-Knoten (wss).
 // Dazu dist/SHA256SUMS.txt zum Prüfen der Dateien.
 import { build } from 'esbuild';
-import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
+import { readFileSync, writeFileSync, mkdirSync, copyFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 
 const pkg = JSON.parse(readFileSync('package.json', 'utf8'));
@@ -36,5 +36,21 @@ for (const [kind, connect] of [['offline', "'none'"], ['online', RPCS.join(' ')]
   const sum = createHash('sha256').update(html, 'utf8').digest('hex');
   sums.push(`${sum}  tao-signer-${kind}.html`);
   console.log(out, (html.length / 1024 / 1024).toFixed(2), 'MB', sum);
+}
+// App-Variante des Offline-Signierers (dist/app/): gleiche Seite plus Manifest und Service Worker.
+// Wird einmal per USB von http://localhost installiert (siehe handy-installieren.ps1) – nur dort
+// bekommt Chrome auf Android Zugriff auf die Kamera. Danach läuft sie ohne Server und ohne Internet.
+{
+  const js = await bundle('src/offline-entry.js');
+  const csp = `default-src 'none'; script-src ${sha(js)} 'wasm-unsafe-eval'; style-src ${sha(css)}; img-src 'self' data: blob:; media-src blob: mediastream:; connect-src 'none'; manifest-src 'self'; worker-src 'self'; base-uri 'none'; form-action 'none'`;
+  const tpl = readFileSync('public/offline.html', 'utf8')
+    .replace('<title>', '<link rel="manifest" href="manifest.webmanifest">\n<link rel="icon" href="icon-192.png">\n<meta name="theme-color" content="#12161f">\n<title>');
+  const html = tpl.replace('__CSP__', () => csp).replace('__CSS__', () => css).replace('__JS__', () => js)
+    .replace(/<title>([^<]*)<\/title>/, (_, t) => `<title>${t} ${pkg.version}</title>`);
+  mkdirSync('dist/app', { recursive: true });
+  writeFileSync('dist/app/index.html', html);
+  writeFileSync('dist/app/sw.js', readFileSync('public/app/sw.js', 'utf8').replace('__VERSION__', pkg.version));
+  for (const f of ['manifest.webmanifest', 'icon-192.png', 'icon-512.png']) copyFileSync(`public/app/${f}`, `dist/app/${f}`);
+  console.log('dist/app/ (App-Variante für die USB-Installation)');
 }
 writeFileSync('dist/SHA256SUMS.txt', sums.join('\n') + `\n# Version ${pkg.version}\n`);
