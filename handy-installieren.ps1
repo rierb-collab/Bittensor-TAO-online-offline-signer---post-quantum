@@ -57,8 +57,9 @@ Write-Host "Dann Menue (drei Punkte) -> 'App installieren', App einmal oeffnen u
 Read-Host "Fertig? Enter druecken zum Aufraeumen"
 } finally {
   # Auch bei Fehler oder Abbruch aufraeumen
-  & $Adb reverse --remove-all 2>$null | Out-Null
-  & $Adb kill-server 2>$null | Out-Null
+  $ErrorActionPreference = 'Continue'
+  try { & $Adb reverse --remove-all 2>&1 | Out-Null } catch {}
+  try { & $Adb kill-server 2>&1 | Out-Null } catch {}
   if ($job) { Stop-Job $job; Remove-Job $job -Force }
 }
 Write-Host "Aufgeraeumt. Bitte am Handy USB-Debugging ausschalten und die Autorisierungen widerrufen." -ForegroundColor Yellow
