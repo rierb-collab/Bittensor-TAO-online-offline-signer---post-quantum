@@ -1,0 +1,122 @@
+// Oberflächentest der gebauten Dateien (Chrome, puppeteer-core). Wegwerf-Seeds, SENDET NICHTS.
+// Offline: Seed erzeugen → notieren → Kontrolle → PIN → Konto-QR; Überweisung (Hex eingefügt) prüfen und signieren.
+// Online: Konto per Text hinzufügen, Guthaben, Senden-Prüfung, Metadaten-Seite.
+import puppeteer from 'puppeteer-core';
+import { pathToFileURL } from 'node:url';
+import { resolve } from 'node:path';
+import { cryptoWaitReady } from '@polkadot/util-crypto';
+import * as T from '../src/lib/tao.js';
+import * as PV from '../src/lib/pvault.js';
+import * as TX from '../src/lib/taotx.js';
+import * as SG from '../src/lib/seedgen.js';
+import * as PQ from '../src/lib/pqtao.js';
+import * as PQT from '../src/lib/pqtaotx.js';
+
+const CHROME = process.env.CHROME || 'C:/Program Files/Google/Chrome/Application/chrome.exe';
+const ok = (c, m) => { if (!c) { console.error('✗', m); process.exitCode = 1; } else console.log('✓', m); };
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+const off = pathToFileURL(resolve('dist/tao-signer-offline.html')).href;
+const onl = pathToFileURL(resolve('dist/tao-signer-online.html')).href;
+const browser = await puppeteer.launch({ executablePath: CHROME, headless: 'new' });
+const problems = [];
+const page = async url => {
+  const pg = await browser.newPage();
+  pg.on('console', m => { if (m.type() === 'error') problems.push(m.text()); });
+  pg.on('pageerror', e => problems.push(String(e)));
+  pg.on('request', r => { if (url === off && !/^(file|data|blob):/.test(r.url())) problems.push('Netz im Offline-Teil: ' + r.url()); });
+  await pg.goto(url); return pg;
+};
+const type = async (pg, sel, t) => { await pg.$eval(sel, el => { el.value = ''; }); await pg.type(sel, t); };
+const click = (pg, sel) => pg.$eval(sel, el => el.click());
+const text = (pg, sel) => pg.$eval(sel, el => el.textContent);
+
+try {
+  // ---------- Offline ----------
+  const o = await page(off);
+  ok(await o.$('#toGen'), 'Offline: Startseite');
+  await o.evaluate(() => { location.hash = '#/gen'; });
+  await o.waitForSelector('#genGo');
+  await click(o, '#genMode button[data-m="dice"]');
+  await type(o, '#genRolls', '3141526535162643364152362434');
+  await click(o, '#genGo');
+  await o.waitForSelector('#wordList', { timeout: 5000 }).catch(async e => { console.log('DBG', await o.$eval('#genErr', x => x.textContent), await o.$eval('#app', x => x.innerHTML.slice(0, 300)), problems); throw e; });
+  const words = await o.$$eval('#wordList li', l => l.map(x => x.textContent));
+  ok(words.length === 24 && SG.isValid(words.join(' ')), 'Offline: 24 gültige Wörter (Gerät + Würfel)');
+  await click(o, '#wordsOk'); await click(o, '#wordsNext');
+  await o.waitForSelector('#quizGo');
+  const pos = await o.$$eval('#quizCard label', l => l.map(x => Number(/Nr\. (\d+)/.exec(x.textContent)[1]) - 1));
+  for (let i = 0; i < pos.length; i++) await type(o, '#q' + i, words[pos[i]]);
+  await click(o, '#quizGo');
+  await o.waitForSelector('#setGo');
+  await type(o, '#pin1', '246810'); await type(o, '#pin2', '246810');
+  await click(o, '#setGo');
+  await o.waitForSelector('#acctText', { timeout: 60000 });
+  const srQr = await o.$eval('#acctText', el => el.value);
+  await cryptoWaitReady();
+  const srAddr = T.pairFrom(words.join(' ')).address;
+  ok(srQr === `substrate:${srAddr}:${PV.FINNEY_GENESIS}`, 'Offline: klassischer Konto-QR = Adresse aus den Wörtern');
+  await click(o, '#acctSeg button[data-a="pq"]');
+  const pqQr = await o.$eval('#acctText', el => el.value);
+  const pqAddr = PQ.publicInfo(PQ.keyFromMnemonic(words.join(' '))).address;
+  ok(pqQr.startsWith(`substrate:${pqAddr}:`) && pqQr.includes(':mldsa65:'), 'Offline: quantensicherer Konto-QR = Adresse aus den Wörtern');
+  ok(await o.$eval('canvas.qr', c => c.width > 100), 'Offline: QR gezeichnet');
+
+  // ---------- Online ----------
+  const n = await page(onl);
+  ok(await n.$('#toAdd'), 'Online: Startseite');
+  for (const q of [srQr, pqQr]) {
+    await n.evaluate(() => { location.hash = '#/add'; });
+    await n.waitForSelector('#scanTextGo');
+    await n.$eval('#scanPasteBox', d => { d.open = true; });
+    await type(n, '#scanText', q); await click(n, '#scanTextGo');
+    await n.waitForSelector('#addSave'); await click(n, '#addSave');
+    await sleep(300);
+  }
+  await n.waitForSelector('.acct');
+  ok((await n.$$('.acct')).length === 2, 'Online: zwei Konten hinzugefügt');
+  await n.waitForFunction(() => [...document.querySelectorAll('.acct .big')].every(e => !e.textContent.startsWith('…')), { timeout: 60000 });
+  ok(/^0 TAO$/.test(await text(n, '.acct .big')), 'Online: Guthaben geladen (' + await text(n, '.acct .big') + ')');
+  const id = await n.$eval('.acct', e => e.dataset.id);
+  await n.evaluate(i => { location.hash = '#/send/' + i; }, id);
+  await n.waitForSelector('#prep');
+  const to = T.pairFrom(SG.generate({ words: 12 }).mnemonic).address;
+  await type(n, '#to', to); await type(n, '#amt', '0,5');
+  await click(n, '#prep');
+  await n.waitForFunction(() => !document.querySelector('#err').hidden, { timeout: 60000 });
+  ok(/Nicht genug TAO/.test(await text(n, '#err')), 'Online: Senden ohne Guthaben wird vorher gestoppt');
+  await n.evaluate(() => { location.hash = '#/meta'; });
+  await n.waitForFunction(() => /Version im Netz: \d+/.test(document.querySelector('#metaVer')?.textContent || ''), { timeout: 60000 });
+  ok(true, 'Online: Metadaten-Seite – ' + await text(n, '#metaVer'));
+
+  // ---------- Signieren (Payload wie vom Online-Programm gebaut) ----------
+  const api = await T.getApi();
+  await o.bringToFront();
+  for (const kind of ['sr', 'pq']) {
+    const from = kind === 'sr' ? srAddr : pqAddr;
+    const prep = await TX.prepareCall(api, { from, tx: api.tx.balances.transferKeepAlive(to, 250000000n), era: 128 });
+    const uos = PV.buildUos({ pubKey: PV.pubKeyOf(from), crypto: kind === 'pq' ? 'mldsa65' : 'sr25519', proof: prep.proof, exPayload: prep.exPayload });
+    await o.evaluate(() => { location.hash = '#/accounts'; }); await sleep(100);
+    await o.evaluate(() => { location.hash = '#/'; });
+    await o.waitForSelector('#scanTextGo');
+    await o.$eval('#scanPasteBox', d => { d.open = true; });
+    await type(o, '#scanText', Buffer.from(uos).toString('hex')); await click(o, '#scanTextGo');
+    await o.waitForSelector('#sgTx');
+    ok((await text(o, '#sgAmt')) === '0,25 TAO' && (await o.$eval('#sgTx .addr.big', e => e.dataset.addr)) === to, `Offline ${kind}: Empfänger und Betrag angezeigt`);
+    await type(o, '#pin', '111111'); await click(o, '#sgSign');
+    await o.waitForFunction(() => !document.querySelector('#sgErr').hidden, { timeout: 60000 }).catch(async e => { console.log('DBG', await o.$eval('#sgTx', x => x.innerHTML.slice(-700)), problems); throw e; });
+    ok(/Falsche PIN/.test(await text(o, '#sgErr')), `Offline ${kind}: falsche PIN abgelehnt`);
+    await type(o, '#pin', '246810'); await click(o, '#sgSign');
+    await o.waitForSelector('#sgOutText', { timeout: 60000 });
+    const sig = await o.$eval('#sgOutText', e => e.value);
+    ok(kind === 'sr' ? /^01[0-9a-f]{128}$/.test(sig) : /^pqsig:[0-9a-f]{10734}$/.test(sig), `Offline ${kind}: Signatur erzeugt`);
+    if (kind === 'pq') ok(Number(await o.$eval('#sgPqQr', c => c.dataset.total)) > 1, 'Offline pq: Signatur als animierter QR');
+    const hex = kind === 'sr' ? PV.attachVaultSignature(prep, from, sig).hex : PQT.attachPqSigner(prep, from, PQ.signerFrom(sig)).hex;
+    const c = await PQT.validatePq(api, { hex });
+    ok(!c.ok && c.reason === 'Payment', `${kind}: Signatur aus der Oberfläche von der Chain akzeptiert (Payment)`);
+  }
+  await api.disconnect();
+  await o.reload(); await o.waitForSelector('#sgCard');
+  const ls = await o.evaluate(() => localStorage.getItem('taosigner-v1'));
+  ok(!words.some(w => ls.includes(w)), 'Offline: Speicher enthält keine Wörter im Klartext');
+  ok(!problems.length, 'Keine Fehler / CSP-Verstöße / Netzzugriffe im Offline-Teil' + (problems.length ? ': ' + problems.join(' | ') : ''));
+} finally { await browser.close(); }
