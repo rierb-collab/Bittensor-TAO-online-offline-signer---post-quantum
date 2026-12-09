@@ -51,12 +51,13 @@ try {
   await type(o, '#pin1', '246810'); await type(o, '#pin2', '246810');
   await click(o, '#setGo');
   await o.waitForSelector('#acctText', { timeout: 60000 });
+  ok(await o.$('#createdCard') && /quantensichere/.test(await text(o, '#createdCard')), 'Offline: Bestätigung „quantensicheres Konto berechnet“');
+  const pqQr = await o.$eval('#acctText', el => el.value); // quantensicher wird zuerst gezeigt
+  await click(o, '#acctSeg button[data-a="sr"]');
   const srQr = await o.$eval('#acctText', el => el.value);
   await cryptoWaitReady();
   const srAddr = T.pairFrom(words.join(' ')).address;
   ok(srQr === `substrate:${srAddr}:${PV.FINNEY_GENESIS}`, 'Offline: klassischer Konto-QR = Adresse aus den Wörtern');
-  await click(o, '#acctSeg button[data-a="pq"]');
-  const pqQr = await o.$eval('#acctText', el => el.value);
   const pqAddr = PQ.publicInfo(PQ.keyFromMnemonic(words.join(' '))).address;
   ok(pqQr.startsWith(`substrate:${pqAddr}:`) && pqQr.includes(':mldsa65:'), 'Offline: quantensicherer Konto-QR = Adresse aus den Wörtern');
   ok(await o.$eval('canvas.qr', c => c.width > 100), 'Offline: QR gezeichnet');
@@ -118,5 +119,70 @@ try {
   await o.reload(); await o.waitForSelector('#sgCard');
   const ls = await o.evaluate(() => localStorage.getItem('taosigner-v1'));
   ok(!words.some(w => ls.includes(w)), 'Offline: Speicher enthält keine Wörter im Klartext');
+
+  // ---------- Seed eingeben: Wortfelder, Vervollständigung, Einfügen, Passphrase ----------
+  const ctx = await browser.createBrowserContext();
+  const imp = await ctx.newPage();
+  imp.on('pageerror', e => problems.push(String(e)));
+  await imp.goto(off + '#/import');
+  await imp.waitForSelector('#w23');
+  ok((await imp.$$('#wgGrid input')).length === 24, 'Import: 24 einzelne Wortfelder');
+  const test24 = SG.generate({ words: 24 }).mnemonic.split(' ');
+  await imp.focus('#w0'); await imp.keyboard.type(test24[0].slice(0, 4));
+  ok(await imp.$eval('#w0', e => e.value) === test24[0], `Import: „${test24[0].slice(0, 4)}“ → „${test24[0]}“ ergänzt`);
+  ok(await imp.evaluate(() => document.activeElement.id) === 'w1', 'Import: springt ins nächste Feld');
+  // Ganzes Wort zu Ende getippt (+ Leerzeichen): Rest landet nicht im nächsten Feld
+  await imp.$eval('#w1', e => e.focus()); await imp.keyboard.type('abandon ability ');
+  ok(await imp.$eval('#w1', e => e.value) === 'abandon' && await imp.$eval('#w2', e => e.value) === 'ability' && await imp.$eval('#w3', e => e.value) === '', 'Import: Wörter ganz ausgetippt → sauber auf Felder 2 und 3');
+  await imp.$eval('#w1', e => { e.value = ''; e.focus(); });
+  await imp.keyboard.type('ab');
+  ok((await imp.$$('#wgSugg .chip')).length > 1, 'Import: Vorschläge zu „ab“');
+  await imp.$eval('#wgSugg .chip', b => b.click());
+  ok(await imp.$eval('#w1', e => e.value.startsWith('ab') && e.classList.contains('okW')), 'Import: Vorschlag antippen übernimmt das Wort');
+  await imp.$eval('#w0', e => e.focus());
+  await imp.evaluate(t => { const dt = new DataTransfer(); dt.setData('text', t); document.querySelector('#w0').dispatchEvent(new ClipboardEvent('paste', { clipboardData: dt, bubbles: true, cancelable: true })); }, test24.join(' '));
+  ok((await imp.$$eval('#wgGrid input', l => l.map(e => e.value))).join(' ') === test24.join(' '), 'Import: 24 eingefügte Wörter auf die Felder verteilt');
+  await click(imp, '#impGo');
+  await imp.waitForSelector('#setGo');
+  await imp.$eval('#ppBox', d => { d.open = true; });
+  await type(imp, '#pp', 'Test Pass'); await type(imp, '#pp2', 'Test pass');
+  await type(imp, '#pin1', '135791'); await type(imp, '#pin2', '135791');
+  await click(imp, '#setGo');
+  await imp.waitForFunction(() => !document.querySelector('#setErr').hidden);
+  ok(/Passphrasen stimmen nicht/.test(await text(imp, '#setErr')), 'Import: abweichende Passphrase-Wiederholung abgelehnt');
+  await type(imp, '#pp2', 'Test Pass'); await click(imp, '#setGo');
+  await imp.waitForSelector('#acctText', { timeout: 60000 });
+  const pqImp = await imp.$eval('#acctText', e => e.value);
+  ok(pqImp.startsWith(`substrate:${PQ.publicInfo(PQ.keyFromMnemonic(test24.join(' '), 'Test Pass')).address}:`), 'Import: quantensicheres Konto mit Passphrase stimmt');
+  await click(imp, '#acctSeg button[data-a="sr"]');
+  ok((await imp.$eval('#acctText', e => e.value)).includes(T.pairFrom(test24.join(' '), '', 'Test Pass').address), 'Import: klassisches Konto mit Passphrase stimmt (wie ///Passphrase)');
+
+  // ---------- Neuer Seed: Kontrolle überspringen ----------
+  await imp.evaluate(() => { localStorage.clear(); location.hash = '#/gen'; });
+  await imp.waitForSelector('#genGo'); await click(imp, '#genGo');
+  await imp.waitForSelector('#wordsSkip');
+  ok(await imp.$eval('#wordsSkip', b => b.disabled), 'Überspringen erst nach „notiert“ möglich');
+  await click(imp, '#wordsOk');
+  imp.once('dialog', d => d.accept());
+  await click(imp, '#wordsSkip');
+  await imp.waitForSelector('#setGo');
+  ok(true, 'Kontrolle übersprungen → direkt zu PIN');
+  await ctx.close();
+
+  // ---------- Letztes Wort ----------
+  const ctx2 = await browser.createBrowserContext();
+  const lw = await ctx2.newPage();
+  lw.on('pageerror', e => problems.push(String(e)));
+  await lw.goto(off + '#/lastword');
+  await lw.waitForSelector('#w22');
+  const t23 = SG.generate({ words: 24 }).mnemonic.split(' ').slice(0, 23);
+  await lw.$eval('#w0', e => e.focus());
+  await lw.evaluate(t => { const dt = new DataTransfer(); dt.setData('text', t); document.querySelector('#w0').dispatchEvent(new ClipboardEvent('paste', { clipboardData: dt, bubbles: true, cancelable: true })); }, t23.join(' '));
+  await click(lw, '#lwGo');
+  await lw.waitForSelector('#lwChips');
+  const cands = await lw.$$eval('#lwChips .chip', l => l.map(b => b.textContent));
+  ok(cands.length === 8 && cands.every(w => SG.isValid([...t23, w].join(' '))), 'Letztes Wort: 8 gültige Kandidaten');
+  await ctx2.close();
+
   ok(!problems.length, 'Keine Fehler / CSP-Verstöße / Netzzugriffe im Offline-Teil' + (problems.length ? ': ' + problems.join(' | ') : ''));
 } finally { await browser.close(); }

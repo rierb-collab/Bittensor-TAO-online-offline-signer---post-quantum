@@ -25,10 +25,11 @@ Unterstützt:
 
 1. `tao-signer-offline.html` per USB-Stick aufs Offline-Gerät kopieren (Flugmodus, WLAN/Bluetooth aus, keine SIM) und im Browser öffnen.
 2. Seed einrichten:
-   - **Neu erzeugen** – Zufall vom Gerät, optional gemischt mit eigenen Würfel- oder Münzwürfen, oder nur aus Würfeln (nachprüfbar). Wörter auf Papier notieren, danach fragt das Programm 3 Wörter ab.
+   - **Neu erzeugen** – Zufall vom Gerät, optional gemischt mit eigenen Würfel- oder Münzwürfen, oder nur aus Würfeln (nachprüfbar). Wörter auf Papier notieren, danach fragt das Programm 3 Wörter ab (lässt sich nach Warnhinweis überspringen).
    - **Eigene Wörter + letztes Wort** – 23 (bzw. 11) selbst gewählte Wörter eingeben, das Programm berechnet die gültigen letzten Wörter.
-   - **Vorhandenen Seed eingeben** – 12 oder 24 Wörter.
-   - Optional eine Passphrase, dann eine PIN.
+   - **Vorhandenen Seed eingeben** – 12 oder 24 Wörter, ein Feld pro Wort. Nach den ersten Buchstaben wird das Wort ergänzt, Vorschläge zum Antippen; eingefügte Wörter werden auf die Felder verteilt.
+   - Optional eine Passphrase (zweimal eingeben), dann eine PIN.
+   - Bei 24 Wörtern entstehen direkt beide Konten: **quantensicher** (ML-DSA-65) und klassisch (sr25519).
 3. Offline: **👤 Konten** zeigt den Konto-QR. Online: **➕ Konto** und den QR scannen.
 4. Senden: Online **📤 Senden** → Empfänger und Betrag → QR erscheint. Offline **🔏 Signieren** → QR scannen → Empfänger und Betrag vergleichen → PIN → Signatur-QR. Online „Signatur scannen“ → Prüfung → **Jetzt senden**.
 

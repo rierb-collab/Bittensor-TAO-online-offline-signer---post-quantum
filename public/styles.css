@@ -41,3 +41,11 @@ canvas.qr{width:100%;max-width:420px;height:auto;image-rendering:pixelated;backg
 .steps{padding-left:1.2rem}
 details summary{cursor:pointer;margin:.4rem 0}
 a{color:#58a6ff}
+.wgrid{display:grid;grid-template-columns:repeat(3,1fr);gap:.35rem;margin:.4rem 0}
+@media (max-width:420px){.wgrid{grid-template-columns:repeat(2,1fr)}}
+.wcell{display:flex;align-items:center;gap:.25rem;margin:0;color:var(--mut);font-size:.8rem}
+.wcell span{min-width:1.4rem;text-align:right}
+.wcell input{padding:.45rem;font-size:.95rem;font-family:ui-monospace,Consolas,monospace}
+.wcell input.okW{border-color:var(--ok)}.wcell input.badW{border-color:var(--red);background:#2a1212}
+.sugg{min-height:2.4rem;margin:.3rem 0;position:sticky;bottom:0;background:var(--card);padding:.3rem 0;z-index:2}
+header .sub{color:var(--mut);font-size:.85rem;margin-top:.15rem}

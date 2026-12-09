@@ -58,7 +58,7 @@ function onlineWarn() {
 }
 
 function viewWelcome() {
-  title('TAO-Signierer (offline)');
+  title('Start');
   html(`${onlineWarn()}<div class="card"><h2>🔏 TAO-Signierer</h2>
     <p>Dieses Gerät wird dein <b>Offline-Signierer</b> für Bittensor (TAO). Es hält deine Wörter (Seed), bleibt ohne Internet und unterschreibt Überweisungen, die dir das Online-Programm als QR-Code zeigt.</p>
     <p class="small muted">Der Seed verlässt dieses Gerät nie. Übertragen werden nur QR-Codes: Konto-Adresse und Signatur.</p></div>
@@ -129,9 +129,11 @@ function showWords(words) {
     <p class="small amberT">Schreibe sie <b>auf Papier</b> (oder Metall), in dieser Reihenfolge. Kein Foto, keine Datei. Wer diese Wörter hat, hat dein TAO.</p>
     <ol class="words" id="wordList">${words.map(w => `<li>${esc(w)}</li>`).join('')}</ol>
     <label class="chk"><input type="checkbox" id="wordsOk"> Ich habe alle ${words.length} Wörter notiert und noch einmal verglichen.</label>
-    <button type="button" class="btn" id="wordsNext" disabled>Weiter zur Kontrolle</button></div>`;
-  on('#wordsOk', 'change', e => { $('#wordsNext').disabled = !e.target.checked; });
+    <button type="button" class="btn" id="wordsNext" disabled>Weiter zur Kontrolle</button>
+    <button type="button" class="btn sec" id="wordsSkip" disabled>Kontrolle überspringen</button></div>`;
+  on('#wordsOk', 'change', e => { $('#wordsNext').disabled = $('#wordsSkip').disabled = !e.target.checked; });
   on('#wordsNext', 'click', () => quiz(words, box));
+  on('#wordsSkip', 'click', () => skipQuiz(words, box));
 }
 function quiz(words, box, fails = 0) {
   const pos = SG.quizPositions(words.length);
@@ -140,8 +142,10 @@ function quiz(words, box, fails = 0) {
     ${pos.map((p, i) => `<label for="q${i}">Wort Nr. ${p + 1}</label><input id="q${i}" ${NOAUTO}>`).join('')}
     <p class="error" id="quizErr" hidden></p>
     <button type="button" class="btn" id="quizGo">Prüfen</button>
-    <button type="button" class="btn sec" id="quizBack">Wörter noch einmal zeigen</button></div>`;
+    <button type="button" class="btn sec" id="quizBack">Wörter noch einmal zeigen</button>
+    <button type="button" class="btn sec" id="quizSkip">Kontrolle überspringen</button></div>`;
   on('#quizBack', 'click', () => showWords(words));
+  on('#quizSkip', 'click', () => skipQuiz(words, box));
   on('#quizGo', 'click', () => {
     const r = SG.checkQuiz(words, pos, pos.map((_, i) => $('#q' + i).value));
     if (!r.ok) {
@@ -153,19 +157,118 @@ function quiz(words, box, fails = 0) {
   });
 }
 
+/** Kontrolle auslassen – mit deutlichem Hinweis und Bestätigung. */
+function skipQuiz(words, box) {
+  if (!confirm('Kontrolle überspringen?\n\nIst ein Wort falsch notiert, lässt sich das Konto später nicht wiederherstellen und das Geld ist verloren. Empfohlen nur für Test-Wallets oder wenn du die Wörter sicher doppelt geprüft hast.')) return;
+  setupSecret(words.join(' '), box);
+}
+
+// ---------- Wortfelder: ein Feld pro Wort, Vorschläge, automatische Vervollständigung ----------
+/**
+ * counts: erlaubte Wortanzahlen (z. B. [24, 12]). Tippen: ab eindeutigem Anfang (meist 4 Buchstaben) wird das Wort
+ * ergänzt und es geht zum nächsten Feld. Vorschläge zum Antippen unter den Feldern. Einfügen mehrerer Wörter
+ * verteilt sie auf die Felder. → { words() (null, wenn unvollständig/ungültig), clear() }
+ */
+function wordGrid(box, counts, { onChange = () => {} } = {}) {
+  let n = counts[0];
+  box.innerHTML = `<div class="seg" id="wgCount">${counts.map(c => `<button type="button" data-n="${c}" class="${c === n ? 'on' : ''}">${c} Wörter</button>`).join('')}</div>
+    <div class="wgrid" id="wgGrid"></div><div class="chips sugg" id="wgSugg"></div><p class="small" id="wgState"></p>`;
+  const grid = $('#wgGrid', box), sugg = $('#wgSugg', box);
+  const inputs = () => $$('input', grid);
+  let carry = null; // { i: Feld, rest: noch zu „schluckende“ Buchstaben des eben ergänzten Worts }
+  const mark = inp => {
+    const s = MN.wordState(inp.value);
+    inp.classList.toggle('okW', s.state === 'word'); inp.classList.toggle('badW', s.state === 'invalid');
+    return s;
+  };
+  const state = () => {
+    const l = inputs().map(i => MN.wordState(i.value));
+    const done = l.filter(s => s.state === 'word').length, bad = l.map((s, i) => (s.state === 'invalid' ? i + 1 : 0)).filter(Boolean);
+    const el = $('#wgState', box);
+    el.textContent = `${done} von ${n} Wörtern${bad.length ? ` · kein gültiges Wort in Feld ${bad.join(', ')}` : ''}`;
+    el.className = 'small ' + (bad.length ? 'errT' : 'muted');
+    onChange();
+  };
+  const set = (i, w) => { const inp = inputs()[i]; inp.value = MN.cleanWord(w); mark(inp); };
+  const next = i => { const l = inputs(); sugg.innerHTML = ''; if (i + 1 < l.length) l[i + 1].focus(); else l[i].blur(); };
+  const showSugg = i => {
+    const inp = inputs()[i]; if (!inp) return;
+    const s = MN.wordState(inp.value);
+    const list = s.state === 'empty' || (s.state === 'word' && s.count === 1) ? [] : MN.suggest(inp.value, 6);
+    sugg.innerHTML = list.map(w => `<button type="button" class="chip" data-w="${esc(w)}">${esc(w)}</button>`).join('');
+    $$('.chip', sugg).forEach(b => {
+      b.addEventListener('mousedown', e => e.preventDefault()); // Fokus im Feld lassen
+      on(b, 'click', () => { set(i, b.dataset.w); state(); next(i); });
+    });
+  };
+  const spread = (i, ws) => {
+    ws.slice(0, n - i).forEach((w, k) => set(i + k, w));
+    state(); inputs()[Math.min(i + ws.length, n - 1)].focus();
+    if (ws.length > n - i) err($('#wgState', box), new Error(`${ws.length} Wörter eingefügt – nur ${n - i} passten in die Felder.`));
+  };
+  const build = () => {
+    grid.innerHTML = Array.from({ length: n }, (_, i) => `<label class="wcell"><span>${i + 1}</span><input id="w${i}" ${NOAUTO} inputmode="text" enterkeyhint="next" aria-label="Wort ${i + 1}"></label>`).join('');
+    inputs().forEach((inp, i) => {
+      on(inp, 'focus', () => { if (carry && carry.i !== i) carry = null; showSugg(i); });
+      on(inp, 'input', () => {
+        const raw = inp.value;
+        if (raw.trim() && /\s/.test(raw.trim())) { spread(i, MN.splitPasted(raw)); return; } // mehrere Wörter
+        const endSpace = /\s$/.test(raw);
+        // Nach dem Ergänzen weitergetippte Buchstaben desselben Worts (oder ein Leerzeichen) nicht ins neue Feld übernehmen
+        if (carry && carry.i === i) {
+          const c = MN.cleanWord(raw);
+          if (!c && endSpace) { inp.value = ''; carry = null; return; }
+          if (c && carry.rest.startsWith(c)) { carry.rest = carry.rest.slice(c.length); inp.value = ''; if (!carry.rest) carry.end = true; return; }
+          carry = null;
+        }
+        inp.value = MN.cleanWord(raw);
+        const s = mark(inp);
+        if (s.auto && s.auto !== inp.value) { const typed = inp.value; set(i, s.auto); carry = i + 1 < n ? { i: i + 1, rest: s.auto.slice(typed.length) } : null; state(); next(i); return; } // eindeutig → ergänzen
+        if (s.state === 'word' && (s.count === 1 || endSpace)) { state(); next(i); return; }
+        if (endSpace && s.matches.length) { set(i, s.matches[0]); state(); next(i); return; }
+        state(); showSugg(i);
+      });
+      on(inp, 'keydown', e => {
+        if (e.key === 'Enter') {
+          e.preventDefault();
+          const s = MN.wordState(inp.value);
+          if (s.state !== 'word' && s.matches.length) { set(i, s.matches[0]); state(); }
+          next(i);
+        } else if (e.key === 'Backspace' && !inp.value && i > 0) { e.preventDefault(); inputs()[i - 1].focus(); }
+      });
+      on(inp, 'paste', e => {
+        const ws = MN.splitPasted(e.clipboardData?.getData('text') || '');
+        if (ws.length < 2) return;
+        e.preventDefault(); spread(i, ws);
+      });
+    });
+    sugg.innerHTML = ''; state();
+  };
+  $$('#wgCount button', box).forEach(b => on(b, 'click', () => {
+    const keep = inputs().map(x => x.value);
+    n = Number(b.dataset.n); $$('#wgCount button', box).forEach(x => x.classList.toggle('on', x === b));
+    build(); keep.slice(0, n).forEach((w, i) => { if (w) set(i, w); }); state();
+  }));
+  build();
+  return {
+    words: () => { const l = inputs().map(x => MN.cleanWord(x.value)); return l.every(MN.isWord) ? l : null; },
+    clear: () => { inputs().forEach(x => { x.value = ''; }); sugg.innerHTML = ''; },
+  };
+}
+
 // ---------- Letztes Wort ----------
 function viewLastWord() {
   title('Letztes Wort berechnen');
   html(`${onlineWarn()}<div class="card" id="lwCard"><h3>✍️ Eigene Wörter + letztes Wort</h3>
     <p class="small">Du hast 23 (oder 11) Wörter selbst ausgewählt, z. B. ausgewürfelt. Das letzte Wort enthält eine Prüfsumme und muss berechnet werden. Es gibt mehrere gültige – eins davon wird zufällig gewählt, oder du wählst selbst.</p>
-    <label for="lwIn">Deine Wörter (23 oder 11, mit Leerzeichen)</label><textarea id="lwIn" rows="4" ${NOAUTO}></textarea>
-    <p class="small muted" id="lwCount"></p><p class="error" id="lwErr" hidden></p>
+    <div id="lwGrid"></div><p class="error" id="lwErr" hidden></p>
     <button type="button" class="btn" id="lwGo">Mögliche letzte Wörter berechnen</button><div id="lwOut"></div></div><div id="genOut"></div>`);
-  on('#lwIn', 'input', () => { $('#lwCount').textContent = `${MN.splitPasted($('#lwIn').value).length} Wörter`; });
+  const g = wordGrid($('#lwGrid'), [23, 11], { onChange: () => { const o = $('#lwOut'); if (o) o.innerHTML = ''; } });
   on('#lwGo', 'click', () => {
     err($('#lwErr'), null);
     try {
-      const list = MN.splitPasted($('#lwIn').value);
+      const list = g.words();
+      if (!list) throw new Error('Bitte alle Felder mit gültigen Wörtern füllen.');
       const r = SG.lastWordCandidates(list);
       const pick = SG.pickRandom(r.candidates);
       $('#lwOut').innerHTML = `<p class="small">Gültige letzte Wörter (${r.candidates.length}):</p>
@@ -174,7 +277,7 @@ function viewLastWord() {
         <button type="button" class="btn" id="lwUse">Mit diesem Wort weiter</button>`;
       let w = pick;
       $$('#lwChips .chip').forEach(b => on(b, 'click', () => { w = b.dataset.w; $$('#lwChips .chip').forEach(x => x.classList.toggle('on', x === b)); $('#lwPick').textContent = w; }));
-      on('#lwUse', 'click', () => { $('#lwCard').hidden = true; const all = [...list, w]; $('#lwIn').value = ''; showWords(all); });
+      on('#lwUse', 'click', () => { $('#lwCard').hidden = true; const all = [...list, w]; g.clear(); showWords(all); });
     } catch (e) { err($('#lwErr'), e); }
   });
 }
@@ -183,21 +286,17 @@ function viewLastWord() {
 function viewImport() {
   title('Seed eingeben');
   html(`${onlineWarn()}<div class="card" id="impCard"><h3>⌨️ Vorhandenen Seed eingeben</h3>
-    <p class="small">12 oder 24 Wörter (BIP39, Englisch), z. B. aus btcli, Polkadot.js, Talisman oder deiner Wallet.</p>
-    <label for="impWords">Wörter</label><textarea id="impWords" rows="4" ${NOAUTO}></textarea>
-    <p class="small" id="impState"></p>
+    <p class="small">12 oder 24 Wörter (BIP39, Englisch), z. B. aus btcli, Polkadot.js, Talisman oder deiner Wallet. Nach den ersten Buchstaben wird das Wort ergänzt; Vorschläge erscheinen unter den Feldern zum Antippen.</p>
+    <div id="impGrid"></div>
     <p class="error" id="impErr" hidden></p>
     <button type="button" class="btn" id="impGo">Weiter</button></div><div id="genOut"></div>`);
-  const state = () => {
-    const words = MN.splitPasted($('#impWords').value), bad = words.filter(w => !MN.isWord(w));
-    $('#impState').textContent = `${words.length} Wörter${bad.length ? ` · unbekannt: ${bad.slice(0, 5).join(', ')}` : ''}`;
-    $('#impState').className = 'small ' + (bad.length ? 'errT' : 'muted');
-  };
-  on('#impWords', 'input', state);
+  const g = wordGrid($('#impGrid'), [24, 12], { onChange: () => err($('#impErr'), null) });
   on('#impGo', 'click', () => {
-    const c = MN.check(MN.splitPasted($('#impWords').value).join(' '));
+    const l = g.words();
+    if (!l) return err($('#impErr'), new Error('Bitte alle Felder mit gültigen Wörtern füllen.'));
+    const c = MN.check(l.join(' '));
     if (!c.ok) return err($('#impErr'), new Error(c.msg));
-    $('#impWords').value = ''; $('#impCard').hidden = true;
+    g.clear(); $('#impCard').hidden = true;
     setupSecret(c.value, $('#genOut'));
   });
 }
@@ -208,16 +307,20 @@ function setupSecret(mnemonic, box) {
   box.innerHTML = `<div class="card" id="setupCard"><h3>Absichern</h3>
     <details class="small" id="ppBox"><summary>Passphrase (optional, für Fortgeschrittene)</summary>
       <p>Eine Passphrase ergibt mit denselben Wörtern ein <b>anderes</b> Konto. Ohne sie ist das Geld später nicht wiederherstellbar – getrennt von den Wörtern notieren. Gleiche Bedeutung wie „///passphrase“ in Polkadot.js bzw. die TAO-Passphrase der Krypto-Wallet.</p>
-      <input id="pp" type="password" ${NOAUTO} placeholder="leer lassen = keine Passphrase"><p class="small amberT" id="ppHint"></p></details>
+      <input id="pp" type="password" ${NOAUTO} placeholder="leer lassen = keine Passphrase">
+      <label for="pp2">Passphrase wiederholen</label><input id="pp2" type="password" ${NOAUTO}>
+      <label class="chk"><input type="checkbox" id="ppShow"> Passphrase anzeigen</label><p class="small amberT" id="ppHint"></p></details>
     <p class="small">Die PIN verschlüsselt die Wörter auf diesem Gerät (PBKDF2, 600.000 Runden + AES-256). Sie wird zum Signieren gebraucht.</p>
     ${pinFields()}
     <p class="error" id="setErr" hidden></p>
     <button type="button" class="btn" id="setGo">Speichern und Konten berechnen</button></div>`;
   on('#pp', 'input', e => { $('#ppHint').textContent = MN.passphraseHints(e.target.value).join(' '); });
+  on('#ppShow', 'change', e => { $('#pp').type = $('#pp2').type = e.target.checked ? 'text' : 'password'; });
   on('#setGo', 'click', e => busy(e.target, async () => {
     err($('#setErr'), null);
     try {
       const pin = pinFrom(), passphrase = $('#pp').value;
+      if (passphrase !== $('#pp2').value) throw new Error('Die beiden Passphrasen stimmen nicht überein (jedes Zeichen zählt, auch Leerzeichen und Groß-/Kleinschreibung).');
       await cryptoWaitReady();
       const sr = pairFrom(mnemonic, '', passphrase).address;
       let pq = null;
@@ -225,17 +328,24 @@ function setupSecret(mnemonic, box) {
       const blob = await encrypt({ mnemonic, passphrase }, pin);
       save({ v: 1, created: Date.now(), words: n, pass: !!passphrase, sr, pq, blob });
       mnemonic = '';
-      location.hash = '#/accounts'; route();
+      justCreated = true;
+      if (location.hash === '#/accounts') route(); else location.hash = '#/accounts';
     } catch (ex) { err($('#setErr'), ex); }
   }));
 }
 
 // ---------- Konten (Konto-QR fürs Online-Programm) ----------
+let justCreated = false;
 function viewAccounts() {
   const st = load(); title('Konten');
-  html(`${nav('/accounts')}${onlineWarn()}<div class="card" id="acctCard"><h3>👤 Konto auf dem Online-Gerät anlegen</h3>
+  const fresh = justCreated; justCreated = false;
+  html(`${nav('/accounts')}${onlineWarn()}
+    ${fresh ? `<div class="card ok" id="createdCard"><h3>✓ Wallet eingerichtet</h3><p class="small">${st.pq
+      ? 'Aus deinen 24 Wörtern wurden zwei TAO-Konten berechnet: das <b>quantensichere</b> (ML-DSA-65) und das klassische (sr25519). Beide gehören zu denselben Wörtern.'
+      : 'Aus deinen 12 Wörtern wurde das klassische TAO-Konto (sr25519) berechnet. Ein quantensicheres Konto braucht 24 Wörter.'}</p></div>` : ''}
+    <div class="card" id="acctCard"><h3>👤 Konto auf dem Online-Gerät anlegen</h3>
     <p class="small">Im Online-Programm „Konto hinzufügen“ wählen und diesen QR-Code scannen. Übertragen wird nur die Adresse (öffentlich).</p>
-    <div class="seg wide" id="acctSeg"><button type="button" data-a="sr" class="on">TAO klassisch (sr25519)</button><button type="button" data-a="pq" ${st.pq ? '' : 'disabled'}>🛡️ TAO quantensicher</button></div>
+    <div class="seg wide" id="acctSeg"><button type="button" data-a="pq" ${st.pq ? '' : 'disabled'}>🛡️ TAO quantensicher</button><button type="button" data-a="sr">TAO klassisch (sr25519)</button></div>
     ${st.pq ? '' : '<p class="small muted">Quantensicher geht nur mit 24 Wörtern.</p>'}
     <div class="center" id="acctQr"></div><div id="acctInfo"></div></div>`);
   const show = which => {
@@ -249,7 +359,7 @@ function viewAccounts() {
       <details class="small"><summary>Ohne Kamera: als Text übertragen</summary><textarea rows="3" readonly id="acctText">${esc(text)}</textarea></details>`;
   };
   $$('#acctSeg button').forEach(b => on(b, 'click', () => { if (!b.disabled) show(b.dataset.a); }));
-  show('sr');
+  show(st.pq ? 'pq' : 'sr');
 }
 
 // ---------- Signieren ----------
