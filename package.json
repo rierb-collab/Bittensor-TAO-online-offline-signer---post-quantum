@@ -1,6 +1,6 @@
 {
   "name": "tao-signer",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "Bittensor (TAO) Air-Gap-Signierer: Offline-Signierer + Online-Programm, klassisch (sr25519) und quantensicher (ML-DSA-65)",
   "private": true,
   "license": "MIT",

@@ -15,16 +15,16 @@ import { FINNEY_GENESIS, splitUos, joinFrames } from './pvault.js';
  * gültigen Transaktion: Die Chain lehnt sie ab.
  */
 export function loadMeta(bytes) {
-  if (!(bytes instanceof Uint8Array) || bytes.length < 1000 || !(bytes[0] === 0x6d && bytes[1] === 0x65 && bytes[2] === 0x74 && bytes[3] === 0x61)) throw new Error('Keine Bittensor-Metadaten-Datei (erwartet Metadaten v15).');
+  if (!(bytes instanceof Uint8Array) || bytes.length < 1000 || !(bytes[0] === 0x6d && bytes[1] === 0x65 && bytes[2] === 0x74 && bytes[3] === 0x61)) throw new Error('Not a Bittensor metadata file (expected metadata v15).');
   const reg = new TypeRegistry(); let md;
-  try { md = new Metadata(reg, bytes); } catch (e) { throw new Error('Metadaten nicht lesbar: ' + e.message); }
-  if (md.version !== 15) throw new Error(`Metadaten Version ${md.version} – benötigt wird Version 15.`);
+  try { md = new Metadata(reg, bytes); } catch (e) { throw new Error('Metadata not readable: ' + e.message); }
+  if (md.version !== 15) throw new Error(`Metadata version ${md.version} – version 15 is required.`);
   reg.setMetadata(md, undefined, undefined, true);
   const exts = md.asV15.extrinsic.signedExtensions.map(e => e.identifier.toString());
   reg.setSignedExtensions(exts);
-  if (!exts.includes('CheckMetadataHash')) throw new Error('Diese Runtime kennt keine Metadaten-Prüfsumme – wird nicht unterstützt.');
+  if (!exts.includes('CheckMetadataHash')) throw new Error('This runtime has no metadata checksum – not supported.');
   const ver = md.asV15.pallets.find(p => p.name.toString() === 'System')?.constants.find(c => c.name.toString() === 'Version');
-  if (!ver) throw new Error('Metadaten ohne Runtime-Version.');
+  if (!ver) throw new Error('Metadata without runtime version.');
   const rv = reg.createType('RuntimeVersion', ver.value.toU8a(true));
   const specVersion = rv.specVersion.toNumber(), specName = rv.specName.toString();
   const m = merkleizeFrom(bytes, { specName, specVersion });
@@ -35,9 +35,9 @@ export function loadMeta(bytes) {
 export class VaultFrames {
   constructor() { this.total = null; this.parts = new Map(); }
   feed(b) {
-    if (!(b instanceof Uint8Array) || b.length < 6 || b[0] !== 0) throw new Error('Kein Transaktions-QR im Polkadot-Vault-Format.');
+    if (!(b instanceof Uint8Array) || b.length < 6 || b[0] !== 0) throw new Error('Not a transaction QR.');
     const n = (b[1] << 8) | b[2], i = (b[3] << 8) | b[4];
-    if (!n || i >= n) throw new Error('Ungültiger Teil-QR.');
+    if (!n || i >= n) throw new Error('Invalid partial QR.');
     if (this.total !== n) { this.total = n; this.parts = new Map(); }
     const fresh = !this.parts.has(i); this.parts.set(i, b);
     if (this.parts.size === n) return { state: 'done', progress: 1, got: n, total: n, result: joinFrames([...this.parts.values()]) };
@@ -46,11 +46,11 @@ export class VaultFrames {
 }
 
 const RAO = 1000000000n;
-export const fmtTao = rao => { const v = BigInt(rao), i = v / RAO, f = (v % RAO).toString().padStart(9, '0').replace(/0+$/, ''); return i.toString().replace(/\B(?=(\d{3})+(?!\d))/g, '.') + (f ? ',' + f : ''); };
+export const fmtTao = rao => { const v = BigInt(rao), i = v / RAO, f = (v % RAO).toString().padStart(9, '0').replace(/0+$/, ''); return i.toString().replace(/\B(?=(\d{3})+(?!\d))/g, ',') + (f ? '.' + f : ''); };
 const AMOUNT_ARGS = /^(value|amount|amount_staked|amount_unstaked|amountStaked|amountUnstaked|alpha_amount|limit_price)$/;
 /** Call (auch verschachtelt) in lesbare Zeilen: [{ label, value }] */
 function describeCall(call, depth = 0) {
-  const lines = [{ label: depth ? 'Enthält' : 'Aktion', value: `${call.section}.${call.method}`, strong: true }];
+  const lines = [{ label: depth ? 'Contains' : 'Action', value: `${call.section}.${call.method}`, strong: true }];
   const defs = call.meta.args;
   call.args.forEach((arg, i) => {
     const name = defs[i].name.toString(), type = defs[i].type.toString();
@@ -70,10 +70,10 @@ function describeCall(call, depth = 0) {
  */
 export function parseTaoPayload(bytes, metas) {
   let s;
-  try { s = splitUos(bytes); } catch { throw Object.assign(new Error('Kein Transaktions-QR im Polkadot-Vault-Format.'), { code: 'NOT_UOS' }); }
-  if (s.crypto !== 'sr25519' && s.crypto !== 'mldsa65') throw Object.assign(new Error(`Signaturverfahren ${s.crypto || 'unbekannt'} wird nicht unterstützt (nur sr25519 und quantensicher ML-DSA-65).`), { code: 'CRYPTO' });
-  if (s.kind !== 6 && s.kind !== 2) throw Object.assign(new Error(s.kind === 3 ? 'Das ist eine Nachricht, keine Transaktion – wird nicht signiert.' : `Payload-Typ 0x${s.kind.toString(16)} wird nicht unterstützt.`), { code: 'KIND' });
-  if (s.genesis !== FINNEY_GENESIS) throw Object.assign(new Error('Diese Transaktion ist nicht für Bittensor (anderes Netz) – wird nicht signiert.'), { code: 'NETWORK' });
+  try { s = splitUos(bytes); } catch { throw Object.assign(new Error('Not a transaction QR.'), { code: 'NOT_UOS' }); }
+  if (s.crypto !== 'sr25519' && s.crypto !== 'mldsa65') throw Object.assign(new Error(`Signature scheme ${s.crypto || 'unknown'} is not supported (only sr25519 and quantum-safe ML-DSA-65).`), { code: 'CRYPTO' });
+  if (s.kind !== 6 && s.kind !== 2) throw Object.assign(new Error(s.kind === 3 ? 'This is a message, not a transaction – not signed.' : `Payload type 0x${s.kind.toString(16)} is not supported.`), { code: 'KIND' });
+  if (s.genesis !== FINNEY_GENESIS) throw Object.assign(new Error('This transaction is not for Bittensor (other network) – not signed.'), { code: 'NETWORK' });
   const body = s.body, gen = hexToU8a(FINNEY_GENESIS);
   // Kandidaten für den Beginn von „Länge | Call | Erweiterungen“: bei Typ 2 Position 0, bei Typ 6 hinter dem Beweis.
   const cands = [];
@@ -92,7 +92,7 @@ export function parseTaoPayload(bytes, metas) {
     }
   };
   if (s.kind === 2) tryAt(0); else for (let i = 0; i < body.length - 72; i++) tryAt(i);
-  if (!cands.length) throw Object.assign(new Error('Transaktion nicht lesbar (Aufbau unerwartet).'), { code: 'FORMAT' });
+  if (!cands.length) throw Object.assign(new Error('Transaction not readable (unexpected structure).'), { code: 'FORMAT' });
   const specs = [...new Set(cands.map(c => c.spec))];
   let lastErr = null;
   for (const c of cands) {
@@ -105,8 +105,8 @@ export function parseTaoPayload(bytes, metas) {
       if (s.kind === 6 && !u8aEq(meta.proofFor(blob), body.subarray(0, c.i))) continue; // Beweis muss exakt zu Metadaten + Transaktion passen
       const mh = ex.metadataHash;
       const hash = mh && mh.isSome ? mh.unwrap().toHex() : null;
-      if (!hash) throw Object.assign(new Error('Die Transaktion signiert keine Metadaten-Prüfsumme mit. Ohne sie kann dieses Gerät nicht sicherstellen, dass die Anzeige stimmt – wird nicht signiert.'), { code: 'NO_HASH' });
-      if (hash !== meta.digest) throw Object.assign(new Error('Die Metadaten-Prüfsumme der Transaktion passt nicht zu den Metadaten auf diesem Gerät – wird nicht signiert.'), { code: 'HASH' });
+      if (!hash) throw Object.assign(new Error('The transaction does not sign a metadata checksum. Without it this device cannot ensure that the display is correct – not signed.'), { code: 'NO_HASH' });
+      if (hash !== meta.digest) throw Object.assign(new Error('The metadata checksum of the transaction does not match the metadata on this device – not signed.'), { code: 'HASH' });
       const call = meta.reg.createType('Call', ex.method);
       return {
         address: encodeAddress(s.pubKey, 42), pubKey: s.pubKey, crypto: s.crypto, blob, kind: s.kind, specVersion: meta.specVersion, transactionVersion: c.txv,
@@ -117,14 +117,14 @@ export function parseTaoPayload(bytes, metas) {
     } catch (e) { if (e.code) throw e; lastErr = e; }
   }
   if (!metas.some(m => specs.includes(m.specVersion))) {
-    throw Object.assign(new Error(`Diese Transaktion gehört zur Bittensor-Version ${specs.join('/')}. Auf diesem Gerät liegen Metadaten für ${metas.map(m => m.specVersion).join(', ') || 'keine Version'}. Bitte die passende Metadaten-Datei vom Online-Gerät per USB-Stick laden.`), { code: 'NEED_META', specs });
+    throw Object.assign(new Error(`This transaction belongs to Bittensor version ${specs.join('/')}. This device has metadata for ${metas.map(m => m.specVersion).join(', ') || 'no version'}. Please load the matching metadata file from the online device via USB stick.`), { code: 'NEED_META', specs });
   }
-  throw Object.assign(new Error('Transaktion nicht lesbar' + (lastErr ? ': ' + lastErr.message : '.')), { code: 'FORMAT' });
+  throw Object.assign(new Error('Transaction not readable' + (lastErr ? ': ' + lastErr.message : '.')), { code: 'FORMAT' });
 }
 /** Signieren. pair: sr25519-Schlüsselpaar des Seeds; muss zur Adresse der Transaktion gehören. → QR-Text wie Vault („01“ + Signatur-Hex). */
 export function signTao(parsed, pair) {
-  if (parsed.crypto === 'mldsa65') throw Object.assign(new Error('Quantensichere Transaktion – braucht den ML-DSA-Schlüssel.'), { code: 'WRONG_KEY' });
-  if (!u8aEq(pair.publicKey, parsed.pubKey)) throw Object.assign(new Error('Diese Transaktion ist für ein anderes Konto bestimmt – der Seed auf diesem Gerät passt nicht dazu (anderer Seed, Ableitungspfad oder Passphrase).'), { code: 'WRONG_KEY' });
+  if (parsed.crypto === 'mldsa65') throw Object.assign(new Error('Quantum-safe transaction – needs the ML-DSA key.'), { code: 'WRONG_KEY' });
+  if (!u8aEq(pair.publicKey, parsed.pubKey)) throw Object.assign(new Error('This transaction is for a different account – the seed on this device does not match (different seed, derivation path or passphrase).'), { code: 'WRONG_KEY' });
   const sig = pair.sign(parsed.message);
   return '01' + hex.encode(sig);
 }
@@ -135,8 +135,8 @@ export const accountQrText = address => `substrate:${address}:${FINNEY_GENESIS}`
 export const pqAccountQrText = info => `substrate:${info.address}:${FINNEY_GENESIS}:mldsa65:${info.descriptor}`;
 /** Signieren mit dem ML-DSA-Schlüssel (PQ.keyFrom…): ganzer Payload, kein blake2. → 5367-Byte-Signer (Header + Signatur). */
 export function signTaoPq(parsed, key, PQ) {
-  if (parsed.crypto !== 'mldsa65') throw Object.assign(new Error('Das ist keine quantensichere Transaktion.'), { code: 'WRONG_KEY' });
-  if (!u8aEq(key.account, parsed.pubKey)) throw Object.assign(new Error('Diese Transaktion ist für ein anderes quantensicheres Konto bestimmt – der Seed auf diesem Gerät passt nicht dazu (andere Wörter oder Passphrase-Einstellung für TAO).'), { code: 'WRONG_KEY' });
+  if (parsed.crypto !== 'mldsa65') throw Object.assign(new Error('This is not a quantum-safe transaction.'), { code: 'WRONG_KEY' });
+  if (!u8aEq(key.account, parsed.pubKey)) throw Object.assign(new Error('This transaction is for a different quantum-safe account – the seed on this device does not match (different words or passphrase).'), { code: 'WRONG_KEY' });
   return PQ.signPayload(key, parsed.blob);
 }
 
@@ -145,7 +145,7 @@ export function signTaoPq(parsed, key, PQ) {
 export const ALLOWED = ['balances.transferKeepAlive', 'balances.transferAllowDeath'];
 export function assertTransfer(parsed) {
   const name = `${parsed.section}.${parsed.method}`;
-  if (!ALLOWED.includes(name)) throw Object.assign(new Error(`Dieser Signierer signiert nur Überweisungen. Vorgelegt wurde „${name}“ – wird nicht signiert.`), { code: 'NOT_TRANSFER', call: name });
-  if (parsed.lines.filter(l => l.label === 'Aktion' || l.label === 'Enthält').length !== 1) throw Object.assign(new Error('Verschachtelte Aufrufe werden nicht signiert.'), { code: 'NOT_TRANSFER' });
+  if (!ALLOWED.includes(name)) throw Object.assign(new Error(`This signer only signs transfers. Presented: "${name}" – not signed.`), { code: 'NOT_TRANSFER', call: name });
+  if (parsed.lines.filter(l => l.label === 'Action' || l.label === 'Contains').length !== 1) throw Object.assign(new Error('Nested calls are not signed.'), { code: 'NOT_TRANSFER' });
   return parsed;
 }

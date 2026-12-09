@@ -26,20 +26,20 @@ export const KNOWN_GENESIS = {
  * Praxis (Nutzertest mit tao.app, 19.11.2026): Vault signiert damit auch Bittensor-Transaktionen. Ergebnis trägt foreignGenesis/foreignNetwork.
  */
 export function parseAccountQr(text, { allowForeign = false } = {}) {
-  if (/^substrate:[^:]+:0x[0-9a-fA-F]{64}:mldsa65(:|$)/.test(String(text || '').trim())) throw Object.assign(new Error('Das ist ein quantensicheres Konto (ML-DSA) vom Offline-Signierer dieser App – bitte unter Wallets › „Offline-Signierer – TAO quantensicher“ hinzufügen.'), { code: 'PQ_ACCOUNT' });
+  if (/^substrate:[^:]+:0x[0-9a-fA-F]{64}:mldsa65(:|$)/.test(String(text || '').trim())) throw Object.assign(new Error('This is a quantum-safe account (ML-DSA).'), { code: 'PQ_ACCOUNT' });
   const m = /^substrate:([1-9A-HJ-NP-Za-km-z]{40,60}):(0x[0-9a-fA-F]{64})(?::.*)?$/.exec(String(text || '').trim());
-  if (!m) throw Object.assign(new Error('Kein Polkadot-Vault-Konto-QR (erwartet „substrate:Adresse:0xGenesis“).'), { code: 'NOT_ACCOUNT' });
+  if (!m) throw Object.assign(new Error('Not an account QR (expected "substrate:address:0xgenesis").'), { code: 'NOT_ACCOUNT' });
   let pub;
-  try { pub = decodeAddress(m[1]); } catch { throw Object.assign(new Error('Adresse im QR ungültig (Prüfsumme).'), { code: 'BAD_ADDRESS' }); }
+  try { pub = decodeAddress(m[1]); } catch { throw Object.assign(new Error('Address in the QR is invalid (checksum).'), { code: 'BAD_ADDRESS' }); }
   const genesis = m[2].toLowerCase();
   if (genesis !== FINNEY_GENESIS && allowForeign) {
     return { address: encodeAddress(pub, SS58), pubKey: u8aToHex(pub), genesis: FINNEY_GENESIS, foreignGenesis: genesis, foreignNetwork: KNOWN_GENESIS[genesis] || null, exportedPrefixOk: false, raw: m[1] };
   }
   if (genesis !== FINNEY_GENESIS) {
     const net = KNOWN_GENESIS[genesis];
-    throw Object.assign(new Error(`Dieser Schlüssel ist in Vault für das Netz ${net ? `„${net}“` : `mit Genesis ${genesis.slice(0, 10)}…`} angelegt, nicht für Bittensor. `
-      + 'Vault signiert Bittensor-Transaktionen nur mit einem Schlüssel im Netz Bittensor. So geht es: 1. Bittensor-Netz in Vault laden (Anleitung „Vault einrichten“). '
-      + '2. In Vault im Key Set „+“ bzw. „Derive“ wählen und als Netz Bittensor einstellen. 3. Den Konto-QR dieses Bittensor-Schlüssels hier scannen (Adresse beginnt mit 5).'),
+    throw Object.assign(new Error(`This key belongs to the network ${net ? `"${net}"` : `with genesis ${genesis.slice(0, 10)}…`}, not to Bittensor. `
+      + 'Please use a Bittensor account (address starts with 5). '
+      + ''),
       { code: 'WRONG_NETWORK', genesis, network: net || null, taoAddress: encodeAddress(pub, SS58) });
   }
   let prefix = null; try { const c = checkAddress(m[1], SS58); prefix = c[0] ? SS58 : null; } catch {}
@@ -53,13 +53,13 @@ export function parseAccountQr(text, { allowForeign = false } = {}) {
  */
 export function buildUos({ pubKey, crypto = 'sr25519', proof, exPayload, genesis = FINNEY_GENESIS }) {
   const pk = typeof pubKey === 'string' ? hexToU8a(pubKey) : pubKey;
-  if (crypto !== 'mldsa65' && exPayload.toU8a({ method: true }).length === 257) throw Object.assign(new Error('Payload genau 257 Bytes: Vault und Chain hashen unterschiedlich – bitte Betrag minimal ändern.'), { code: 'EDGE_257' });
+  if (crypto !== 'mldsa65' && exPayload.toU8a({ method: true }).length === 257) throw Object.assign(new Error('Payload exactly 257 bytes – please change the amount slightly.'), { code: 'EDGE_257' });
   const withLen = exPayload.toU8a(); // Call mit Compact-Länge + Extensions (wie polkadot.js createSignPayload)
   return u8aConcat(new Uint8Array([0x53, CRYPTO[crypto], 0x06]), pk, proof, withLen, hexToU8a(genesis));
 }
 /** Vault-seitiges Zerlegen (für Tests/Gegenprüfung): Prelude, Key, Rest, Genesis. */
 export function splitUos(bytes) {
-  if (bytes[0] !== 0x53) throw new Error('kein Substrate-UOS');
+  if (bytes[0] !== 0x53) throw new Error('not a Substrate UOS');
   const crypto = CRYPTO_NAME[bytes[1]], kind = bytes[2], klen = bytes[1] === 2 ? 33 : 32;
   return { crypto, kind, pubKey: bytes.slice(3, 3 + klen), body: bytes.slice(3 + klen, bytes.length - 32), genesis: u8aToHex(bytes.slice(-32)) };
 }
@@ -67,16 +67,16 @@ export function splitUos(bytes) {
 /** Legacy-Multipart-Rahmen (UOS): 00 | frame_count u16 BE | frame_index u16 BE | Daten. */
 export function frames(bytes, size = 1024) {
   const n = Math.max(1, Math.ceil(bytes.length / size));
-  if (n > 0xffff) throw new Error('zu groß');
+  if (n > 0xffff) throw new Error('too large');
   return Array.from({ length: n }, (_, i) => u8aConcat(new Uint8Array([0, n >> 8, n & 255, i >> 8, i & 255]), bytes.slice(i * size, (i + 1) * size)));
 }
 /** Rahmen wieder zusammensetzen (Reihenfolge egal, wie Vault). */
 export function joinFrames(list) {
   let total = null; const parts = new Map();
   for (const f of list) {
-    if (f[0] !== 0) throw new Error('kein Legacy-Rahmen');
+    if (f[0] !== 0) throw new Error('not a legacy frame');
     const n = (f[1] << 8) | f[2], i = (f[3] << 8) | f[4];
-    if (total === null) total = n; else if (total !== n) throw new Error('Rahmenanzahl widersprüchlich');
+    if (total === null) total = n; else if (total !== n) throw new Error('Frame count inconsistent');
     parts.set(i, f.slice(5));
   }
   if (parts.size !== total) return null;
@@ -94,12 +94,12 @@ export function signedMessage(exPayload) {
 /** Signatur-QR aus Vault lesen: Hex-Text der SCALE-MultiSignature (00 ed25519 | 01 sr25519 | 02 ecdsa). */
 export function parseSignatureQr(text) {
   const s = String(text || '').trim().replace(/^0x/i, '');
-  if (!/^[0-9a-fA-F]+$/.test(s)) throw Object.assign(new Error('Kein Signatur-QR von Polkadot Vault.'), { code: 'NOT_SIG' });
+  if (!/^[0-9a-fA-F]+$/.test(s)) throw Object.assign(new Error('Not a signature QR.'), { code: 'NOT_SIG' });
   const b = hexToU8a('0x' + s);
   if ((b[0] === 0 || b[0] === 1) && b.length === 65) return { crypto: CRYPTO_NAME[b[0]], sig: b.slice(1) };
   if (b[0] === 2 && b.length === 66) return { crypto: 'ecdsa', sig: b.slice(1) };
   if (b.length === 64) return { crypto: null, sig: b };
-  throw Object.assign(new Error(`Unerwartete Signaturlänge (${b.length} Bytes).`), { code: 'NOT_SIG' });
+  throw Object.assign(new Error(`Unexpected signature length (${b.length} bytes).`), { code: 'NOT_SIG' });
 }
 
 /** Signatur gegen Payload und Konto prüfen. */
@@ -132,7 +132,7 @@ export { u8aEq };
  * Optional – für Sendungen aus dieser App nicht nötig (0x06 bringt den Beweis mit). Groß (~400 KB → ~200 Rahmen).
  */
 export function loadMetadataPayload(metaV14, genesis = FINNEY_GENESIS) {
-  if (!(metaV14[0] === 0x6d && metaV14[1] === 0x65 && metaV14[2] === 0x74 && metaV14[3] === 0x61)) throw new Error('Metadaten ohne „meta“-Präfix');
+  if (!(metaV14[0] === 0x6d && metaV14[1] === 0x65 && metaV14[2] === 0x74 && metaV14[3] === 0x61)) throw new Error('Metadata without "meta" prefix');
   return u8aConcat(new Uint8Array([0x53, 0xff, 0x80]), compactToU8a(metaV14.length), metaV14, hexToU8a(genesis));
 }
 
@@ -148,14 +148,14 @@ export function describeTransfer(prep) {
  */
 export function attachVaultSignature(prep, from, sigText) {
   const ps = parseSignatureQr(sigText);
-  if (ps.crypto === 'ecdsa') throw Object.assign(new Error('ecdsa-Signatur – für TAO-Konten nicht unterstützt.'), { code: 'BAD_SIG' });
+  if (ps.crypto === 'ecdsa') throw Object.assign(new Error('ecdsa signature – not supported for TAO accounts.'), { code: 'BAD_SIG' });
   const kind = verifySignature({ exPayload: prep.exPayload, sig: ps.sig, crypto: ps.crypto, address: from });
-  if (!kind) throw Object.assign(new Error('Signatur passt nicht zu dieser Transaktion bzw. diesem Konto (anderer QR, veraltet oder falsches Konto in Vault?).'), { code: 'BAD_SIG' });
+  if (!kind) throw Object.assign(new Error('Signature does not match this transaction or account (different QR, outdated or wrong account?).'), { code: 'BAD_SIG' });
   prep.tx.addSignature(from, { [kind]: ps.sig }, prep.json);
   const reg = prep.tx.registry, re = reg.createType('Extrinsic', prep.tx.toU8a());
-  if (!re.isSigned || re.signer.toString() !== encodeAddress(decodeAddress(from), SS58)) throw Object.assign(new Error('Absender passt nicht'), { code: 'BAD_SIG' });
-  if (!u8aEq(re.method.toU8a(), prep.tx.method.toU8a())) throw Object.assign(new Error('Inhalt verändert'), { code: 'BAD_SIG' });
-  if (!verifySignature({ exPayload: prep.exPayload, sig: re.signature.toU8a().subarray(-64), crypto: kind, address: from })) throw Object.assign(new Error('Signatur ungültig'), { code: 'BAD_SIG' });
+  if (!re.isSigned || re.signer.toString() !== encodeAddress(decodeAddress(from), SS58)) throw Object.assign(new Error('Sender does not match'), { code: 'BAD_SIG' });
+  if (!u8aEq(re.method.toU8a(), prep.tx.method.toU8a())) throw Object.assign(new Error('Content changed'), { code: 'BAD_SIG' });
+  if (!verifySignature({ exPayload: prep.exPayload, sig: re.signature.toU8a().subarray(-64), crypto: kind, address: from })) throw Object.assign(new Error('Signature invalid'), { code: 'BAD_SIG' });
   return { hex: prep.tx.toHex(), hash: prep.tx.hash.toHex(), crypto: kind };
 }
 export const pubKeyOf = address => decodeAddress(address);

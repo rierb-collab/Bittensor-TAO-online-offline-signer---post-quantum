@@ -1,5 +1,5 @@
-// TAO-Signierer · Online-Teil. Kennt nur öffentliche Daten (Adressen). Baut Überweisungen, zeigt sie als QR für den
-// Offline-Signierer, liest die Signatur zurück, lässt die Chain prüfen und sendet erst nach ausdrücklicher Bestätigung.
+// TAO-Signer · online part. Knows only public data (addresses). Builds transfers, shows them as QR for the offline
+// signer, reads the signature back, lets the chain check it and only sends after explicit confirmation.
 import { cryptoWaitReady } from '@polkadot/util-crypto';
 import { $, $$, esc, on, err, busy, stopMedia, qrCanvas, animQr, scanPanel, textCollector, addrHtml, download, NOAUTO } from './ui.js';
 import * as T from './lib/tao.js';
@@ -17,7 +17,7 @@ const saveAccounts = l => localStorage.setItem(KEY, JSON.stringify(l));
 const html = s => { stopMedia(); app.innerHTML = s; window.scrollTo(0, 0); };
 const title = t => { $('#title').textContent = t; };
 const byId = id => accounts().find(a => a.id === id);
-const kindName = a => (a.kind === 'pq' ? '🛡️ quantensicher' : 'klassisch');
+const kindName = a => (a.kind === 'pq' ? '🛡️ quantum-safe' : 'classic');
 
 function route() {
   const h = location.hash.replace(/^#/, '') || '/';
@@ -28,77 +28,77 @@ function route() {
   if (page === 'meta') return viewMeta();
   return viewHome();
 }
-const nav = active => `<nav class="tabs" id="tabs">${[['/', '👛 Konten'], ['/add', '➕ Konto'], ['/meta', '📄 Metadaten']]
+const nav = active => `<nav class="tabs" id="tabs">${[['/', '👛 Accounts'], ['/add', '➕ Account'], ['/meta', '📄 Metadata']]
   .map(([h, t]) => `<a href="#${h}" class="${h === active ? 'on' : ''}">${t}</a>`).join('')}</nav>`;
 
-// ---------- Konten ----------
+// ---------- Accounts ----------
 function viewHome() {
-  title('TAO-Signierer (online)');
+  title('Accounts');
   const list = accounts();
-  html(`${nav('/')}${list.length ? '' : `<div class="card" id="intro"><h2>Willkommen</h2>
-      <p>Dieses Programm ist die <b>Online-Hälfte</b> deines TAO-Signierers. Es kennt nur deine Adressen. Unterschrieben wird auf dem Offline-Gerät, die Daten gehen per QR-Code hin und her.</p>
-      <a class="btn" href="#/add" id="toAdd">➕ Konto vom Offline-Signierer hinzufügen</a></div>`}
+  html(`${nav('/')}${list.length ? '' : `<div class="card" id="intro"><h2>Welcome</h2>
+      <p>This program is the <b>online half</b> of your TAO-Signer. It only knows your addresses. Signing happens on the offline device; data goes back and forth via QR codes.</p>
+      <a class="btn" href="#/add" id="toAdd">➕ Add account from the offline signer</a></div>`}
     ${list.map(a => `<div class="card acct" data-id="${esc(a.id)}"><h3>${esc(a.name)} <small class="muted">${kindName(a)}</small></h3>
       ${addrHtml(a.address)}<p class="big" id="bal-${esc(a.id)}">… TAO</p><p class="small muted" id="bal2-${esc(a.id)}"></p>
-      <div class="grid3"><a class="btn sec" href="#/recv/${esc(a.id)}">📥 Empfangen</a><a class="btn" href="#/send/${esc(a.id)}">📤 Senden</a><button type="button" class="btn sec del" data-id="${esc(a.id)}">🗑 Entfernen</button></div></div>`).join('')}
+      <div class="grid3"><a class="btn sec" href="#/recv/${esc(a.id)}">📥 Receive</a><a class="btn" href="#/send/${esc(a.id)}">📤 Send</a><button type="button" class="btn sec del" data-id="${esc(a.id)}">🗑 Remove</button></div></div>`).join('')}
     <p class="small muted center">Version ${esc(VERSION)} · <a href="https://taostats.io" target="_blank" rel="noopener">taostats.io</a></p>`);
   $$('.del').forEach(b => on(b, 'click', () => {
     const a = byId(b.dataset.id);
-    if (!confirm(`Konto „${a.name}“ aus diesem Programm entfernen? (Das Geld bleibt auf der Chain, nur die Anzeige verschwindet. Wieder hinzufügen per Konto-QR.)`)) return;
+    if (!confirm(`Remove account "${a.name}" from this program? (The funds stay on chain, only the display goes away. Add it again via the account QR.)`)) return;
     saveAccounts(accounts().filter(x => x.id !== a.id)); route();
   }));
   for (const a of list) {
     T.getBalance(a.address).then(b => {
       const el = $('#bal-' + a.id); if (!el) return;
       el.textContent = `${T.fmtTao(b.free)} TAO`;
-      $('#bal2-' + a.id).textContent = `${b.reserved ? `reserviert ${T.fmtTao(b.reserved)} · ` : ''}${b.frozen ? `gesperrt ${T.fmtTao(b.frozen)} · ` : ''}Knoten ${b.rpc.replace('wss://', '').split(':')[0]}`;
-    }, e => { const el = $('#bal-' + a.id); if (el) { el.textContent = 'Guthaben nicht abrufbar'; $('#bal2-' + a.id).textContent = e.message; } });
+      $('#bal2-' + a.id).textContent = `${b.reserved ? `reserved ${T.fmtTao(b.reserved)} · ` : ''}${b.frozen ? `frozen ${T.fmtTao(b.frozen)} · ` : ''}node ${b.rpc.replace('wss://', '').split(':')[0]}`;
+    }, e => { const el = $('#bal-' + a.id); if (el) { el.textContent = 'Balance not available'; $('#bal2-' + a.id).textContent = e.message; } });
   }
 }
 
-/** Konto-QR lesen: klassisch „substrate:Adresse:Genesis“ oder quantensicher „…:mldsa65:Descriptor“. */
+/** Read account QR: classic "substrate:address:genesis" or quantum-safe "…:mldsa65:descriptor". */
 function parseAccount(text) {
   const t = String(text || '').trim();
   if (/:mldsa65:/.test(t)) { const r = PQ.parsePqAccountQr(t); return { kind: 'pq', address: r.address, descriptor: r.descriptor }; }
   const r = PV.parseAccountQr(t); return { kind: 'sr', address: r.address };
 }
 function viewAdd() {
-  title('Konto hinzufügen');
-  html(`${nav('/add')}<div class="card" id="addCard"><h3>➕ Konto vom Offline-Signierer</h3>
-    <ol class="small steps"><li>Am Offline-Gerät: <b>👤 Konten</b> › klassisch oder 🛡️ quantensicher wählen.</li><li>Hier „Kamera starten“ und den Konto-QR scannen.</li></ol>
+  title('Add account');
+  html(`${nav('/add')}<div class="card" id="addCard"><h3>➕ Account from the offline signer</h3>
+    <ol class="small steps"><li>On the offline device: <b>👤 Accounts</b> › choose quantum-safe or classic.</li><li>Here tap "Start camera" and scan the account QR.</li></ol>
     <div id="addScan"></div><div id="addRes"></div></div>`);
   scanPanel($('#addScan'), acc => {
     const same = accounts().find(a => a.address === acc.address);
-    $('#addRes').innerHTML = `<div class="card ok" id="addFound"><h3>✓ Konto gelesen</h3>
-      <div class="kv"><span>Adresse (${kindName(acc)})</span>${addrHtml(acc.address, 'addr big')}</div>
-      <p class="small amberT">Vergleiche Anfang und Ende mit der Anzeige am Offline-Gerät.</p>
-      ${same ? `<p class="small">Schon vorhanden als „${esc(same.name)}“.</p>` : `<label for="addName">Name</label><input id="addName" maxlength="40" value="${acc.kind === 'pq' ? 'TAO quantensicher' : 'TAO'}" ${NOAUTO}>
-      <button type="button" class="btn" id="addSave">Speichern</button>`}</div>`;
+    $('#addRes').innerHTML = `<div class="card ok" id="addFound"><h3>✓ Account read</h3>
+      <div class="kv"><span>Address (${kindName(acc)})</span>${addrHtml(acc.address, 'addr big')}</div>
+      <p class="small amberT">Compare start and end with the offline device.</p>
+      ${same ? `<p class="small">Already added as "${esc(same.name)}".</p>` : `<label for="addName">Name</label><input id="addName" maxlength="40" value="${acc.kind === 'pq' ? 'TAO quantum-safe' : 'TAO'}" ${NOAUTO}>
+      <button type="button" class="btn" id="addSave">Save</button>`}</div>`;
     on('#addSave', 'click', () => {
       const rec = { id: Math.random().toString(36).slice(2, 10), name: ($('#addName').value.trim() || 'TAO').slice(0, 40), created: Date.now(), ...acc };
       saveAccounts([...accounts(), rec]); location.hash = '#/';
     });
-  }, { collector: textCollector(parseAccount), what: 'Konto-QR', hint: 'Konto-QR vom Offline-Signierer in den Rahmen halten …', placeholder: 'substrate:5…:0x2f05…' });
+  }, { collector: textCollector(parseAccount), what: 'Account QR', hint: 'Hold the account QR from the offline signer in the frame …', placeholder: 'substrate:5…:0x2f05…' });
 }
 
 function viewRecv(a) {
-  title('Empfangen');
-  html(`${nav('')}<div class="card center" id="recvCard"><h3>📥 TAO empfangen · ${esc(a.name)}</h3>
+  title('Receive');
+  html(`${nav('')}<div class="card center" id="recvCard"><h3>📥 Receive TAO · ${esc(a.name)}</h3>
     <div id="recvQr"></div>${addrHtml(a.address, 'addr big')}
-    <button type="button" class="btn sec" id="recvCopy">Adresse kopieren</button>
-    <p class="small muted">Bittensor (Finney), SS58-Format 42. ${a.kind === 'pq' ? 'Quantensicheres Konto – Empfang wie bei jeder TAO-Adresse.' : ''} Nur TAO auf Bittensor senden lassen.</p></div>`);
-  $('#recvQr').appendChild(qrCanvas(a.address, 'Adresse als QR-Code'));
-  on('#recvCopy', 'click', async e => { try { await navigator.clipboard.writeText(a.address); e.target.textContent = '✓ Kopiert'; } catch { e.target.textContent = 'Kopieren nicht möglich'; } });
+    <button type="button" class="btn sec" id="recvCopy">Copy address</button>
+    <p class="small muted">Bittensor (Finney), SS58 format 42. ${a.kind === 'pq' ? 'Quantum-safe account – receives like any TAO address.' : ''} Only accept TAO on Bittensor.</p></div>`);
+  $('#recvQr').appendChild(qrCanvas(a.address, 'Address as QR code'));
+  on('#recvCopy', 'click', async e => { try { await navigator.clipboard.writeText(a.address); e.target.textContent = '✓ Copied'; } catch { e.target.textContent = 'Copy not possible'; } });
 }
 
-// ---------- Senden ----------
+// ---------- Send ----------
 let pqDummy = null;
-/** Gebühr einer quantensicheren Tx: mit einem Wegwerf-Schlüssel signieren (gleiche Größe) und von der Chain berechnen lassen. */
+/** Fee of a quantum-safe tx: sign with a throw-away key (same size) and let the chain calculate it. */
 async function pqFee(api, tx) {
   pqDummy = pqDummy || PQ.keyFromMaster(crypto.getRandomValues(new Uint8Array(32)));
   return PQT.feePq(api, PQT.signPq(await PQT.preparePq(api, { account: pqDummy.account, tx }), pqDummy));
 }
-/** Signatur vom Offline-Signierer: klassisch „01…“-Text, quantensicher animierte Rahmen oder „pqsig:…“. */
+/** Signature from the offline signer: classic "01…" text, quantum-safe animated frames or "pqsig:…". */
 const sigCollector = kind => () => {
   if (kind === 'sr') return { feed(text) { return { state: 'done', got: 1, total: 1, progress: 1, result: String(text || '').trim() }; } };
   const vf = new VaultFrames();
@@ -107,42 +107,42 @@ const sigCollector = kind => () => {
       const t = String(text || '').trim();
       if (/^pqsig:/i.test(t)) return { state: 'done', progress: 1, got: 1, total: 1, result: PQ.signerFrom(t) };
       if (bytes && bytes.length > 5 && bytes[0] === 0) { const r = vf.feed(bytes); return r.state === 'done' ? { ...r, result: PQ.signerFrom(r.result) } : r; }
-      throw new Error('Kein quantensicherer Signatur-QR vom Offline-Signierer.');
+      throw new Error('Not a quantum-safe signature QR from the offline signer.');
     },
   };
 };
 function viewSend(a) {
-  title('Senden');
-  html(`${nav('')}<div class="card" id="sendCard"><h3>📤 TAO senden · ${esc(a.name)}</h3>
-    <p class="small muted">Von ${addrHtml(a.address)} (${kindName(a)})</p>
-    <label for="to">Empfänger (Bittensor-Adresse, beginnt mit 5)</label><input id="to" ${NOAUTO}><p class="small errT" id="toHint"></p>
-    <label for="amt">Betrag in TAO</label><input id="amt" inputmode="decimal" ${NOAUTO} placeholder="z. B. 0,5">
-    <p class="small muted" id="balInfo">Guthaben wird geladen …</p>
-    <label class="chk"><input type="checkbox" id="allowDeath"> Konto darf leer werden (sonst bleibt der Mindestbetrag stehen)</label>
+  title('Send');
+  html(`${nav('')}<div class="card" id="sendCard"><h3>📤 Send TAO · ${esc(a.name)}</h3>
+    <p class="small muted">From ${addrHtml(a.address)} (${kindName(a)})</p>
+    <label for="to">Recipient (Bittensor address, starts with 5)</label><input id="to" ${NOAUTO}><p class="small errT" id="toHint"></p>
+    <label for="amt">Amount in TAO</label><input id="amt" inputmode="decimal" ${NOAUTO} placeholder="e.g. 0.5">
+    <p class="small muted" id="balInfo">Loading balance …</p>
+    <label class="chk"><input type="checkbox" id="allowDeath"> Account may be emptied (otherwise the minimum balance stays)</label>
     <p class="error" id="err" hidden></p>
-    <button type="button" class="btn" id="prep">Prüfen und QR für den Offline-Signierer anzeigen</button></div>
+    <button type="button" class="btn" id="prep">Check and show QR for the offline signer</button></div>
     <div id="step2"></div>`);
   let bal = null;
-  T.getBalance(a.address).then(b => { bal = b; $('#balInfo').textContent = `Verfügbar: ${T.fmtTao(b.free - b.frozen)} TAO · Mindestbetrag auf dem Konto: ${T.fmtTao(b.ed)} TAO`; }, e => { $('#balInfo').textContent = 'Guthaben nicht abrufbar: ' + e.message; });
+  T.getBalance(a.address).then(b => { bal = b; $('#balInfo').textContent = `Available: ${T.fmtTao(b.free - b.frozen)} TAO · minimum balance on the account: ${T.fmtTao(b.ed)} TAO`; }, e => { $('#balInfo').textContent = 'Balance not available: ' + e.message; });
   on('#to', 'input', e => { $('#toHint').textContent = e.target.value.trim() ? T.addressHint(e.target.value) : ''; });
   on('#prep', 'click', e => busy(e.target, async () => {
     err($('#err'), null);
     try {
       const to = $('#to').value.trim();
       if (!T.isValidAddress(to)) throw new Error(T.addressHint(to));
-      if (to === a.address) throw new Error('Empfänger ist dasselbe Konto.');
+      if (to === a.address) throw new Error('Recipient is the same account.');
       const amountRao = T.parseTao($('#amt').value);
-      if (amountRao <= 0n) throw new Error('Betrag muss größer als 0 sein.');
+      if (amountRao <= 0n) throw new Error('Amount must be greater than 0.');
       await cryptoWaitReady();
       const api = await T.getApi();
-      if (api.genesisHash.toHex() !== PV.FINNEY_GENESIS) throw new Error('Unerwartetes Netz – abgebrochen.');
+      if (api.genesisHash.toHex() !== PV.FINNEY_GENESIS) throw new Error('Unexpected network – aborted.');
       const keepAlive = !$('#allowDeath').checked;
       const mk = () => (keepAlive ? api.tx.balances.transferKeepAlive(to, amountRao) : api.tx.balances.transferAllowDeath(to, amountRao));
       const fee = a.kind === 'pq' ? await pqFee(api, mk()) : (await mk().paymentInfo(a.address)).partialFee.toBigInt();
       const b = bal || await T.getBalance(a.address);
       const avail = b.free - b.frozen;
-      if (amountRao + fee > avail) throw new Error(`Nicht genug TAO: Betrag ${T.fmtTao(amountRao)} + Gebühr ${T.fmtTao(fee)} > verfügbar ${T.fmtTao(avail)}.`);
-      if (keepAlive && avail - amountRao - fee < b.ed) throw new Error(`Danach blieben weniger als ${T.fmtTao(b.ed)} TAO (Mindestbetrag). Betrag verringern oder „Konto darf leer werden“ wählen.`);
+      if (amountRao + fee > avail) throw new Error(`Not enough TAO: amount ${T.fmtTao(amountRao)} + fee ${T.fmtTao(fee)} > available ${T.fmtTao(avail)}.`);
+      if (keepAlive && avail - amountRao - fee < b.ed) throw new Error(`Less than ${T.fmtTao(b.ed)} TAO (minimum balance) would remain. Lower the amount or tick "Account may be emptied".`);
       $('#sendCard').hidden = true;
       await round(api, a, { to, amountRao, fee, tx: mk() });
     } catch (ex) { err($('#err'), ex); }
@@ -152,65 +152,63 @@ async function round(api, a, { to, amountRao, fee, tx }) {
   const box = $('#step2');
   const prep = await TX.prepareCall(api, { from: a.address, tx, era: 128 });
   const uos = PV.buildUos({ pubKey: PV.pubKeyOf(a.address), crypto: a.kind === 'pq' ? 'mldsa65' : 'sr25519', proof: prep.proof, exPayload: prep.exPayload });
-  box.innerHTML = `<div class="card" id="roundCard"><h3>1. Am Offline-Gerät signieren</h3>
-    <div class="kv"><span>An</span>${addrHtml(to, 'addr big')}</div>
-    <div class="kv total"><span>Betrag</span><b class="big">${T.fmtTao(amountRao)} TAO</b></div>
-    <div class="kv"><span>Netzwerkgebühr (ca.)</span><b>${T.fmtTao(fee)} TAO</b></div>
-    <ol class="small steps"><li>Am Offline-Gerät: <b>🔏 Signieren</b> › „Transaktions-QR scannen“ und diesen QR scannen.</li>
-      <li>Dort Empfänger und Betrag vergleichen, mit PIN signieren.</li><li>Den Signatur-QR unten scannen.</li></ol>
+  box.innerHTML = `<div class="card" id="roundCard"><h3>1. Sign on the offline device</h3>
+    <div class="kv"><span>To</span>${addrHtml(to, 'addr big')}</div>
+    <div class="kv total"><span>Amount</span><b class="big">${T.fmtTao(amountRao)} TAO</b></div>
+    <div class="kv"><span>Network fee (approx.)</span><b>${T.fmtTao(fee)} TAO</b></div>
+    <ol class="small steps"><li>On the offline device: <b>🔏 Sign</b> › "Scan transaction QR" and scan this QR.</li>
+      <li>Compare recipient and amount there and sign.</li><li>Scan the signature QR below.</li></ol>
     <div id="txQr"></div>
-    <details class="small"><summary>Ohne Kamera: als Text übertragen</summary><textarea rows="3" readonly id="txText">${Array.from(uos, x => x.toString(16).padStart(2, '0')).join('')}</textarea></details>
-    <p class="small muted">Meldet der Offline-Signierer eine andere Bittensor-Version? Unter <a href="#/meta">📄 Metadaten</a> die Datei herunterladen und per USB-Stick übertragen.</p>
-    <p class="small muted">Gültig ca. 128 Blöcke (rund 25 Minuten).</p></div>
-    <div class="card" id="sigCard"><h3>2. Signatur scannen</h3><div id="sigScan"></div><p class="error" id="sigErr" hidden></p></div><div id="step3"></div>`;
-  animQr($('#txQr'), uos, { id: 'txQrC', label: 'Transaktion als QR-Code für den Offline-Signierer' });
+    <details class="small"><summary>No camera: transfer as text</summary><textarea rows="3" readonly id="txText">${Array.from(uos, x => x.toString(16).padStart(2, '0')).join('')}</textarea></details>
+    <p class="small muted">Does the offline signer report a different Bittensor version? Download the file under <a href="#/meta">📄 Metadata</a> and transfer it via USB stick.</p>
+    <p class="small muted">Valid for about 128 blocks (roughly 25 minutes).</p></div>
+    <div class="card" id="sigCard"><h3>2. Scan signature</h3><div id="sigScan"></div><p class="error" id="sigErr" hidden></p></div><div id="step3"></div>`;
+  animQr($('#txQr'), uos, { id: 'txQrC', label: 'Transaction as QR code for the offline signer' });
   scanPanel($('#sigScan'), (sig, x) => {
     (async () => {
       err($('#sigErr'), null);
-      let hex;
-      if (a.kind === 'pq') hex = PQT.attachPqSigner(prep, a.address, sig).hex;
-      else hex = PV.attachVaultSignature(prep, a.address, sig).hex;
+      const hex = a.kind === 'pq' ? PQT.attachPqSigner(prep, a.address, sig).hex : PV.attachVaultSignature(prep, a.address, sig).hex;
       const c = await PQT.validatePq(api, { hex });
-      if (!c.ok) throw new Error(`Die Chain würde die Transaktion ablehnen (${c.reason === 'Payment' ? 'zu wenig freies TAO für die Gebühr' : c.reason}). Nichts gesendet.`);
+      if (!c.ok) throw new Error(`The chain would reject the transaction (${c.reason === 'Payment' ? 'not enough free TAO for the fee' : c.reason}). Nothing was sent.`);
       confirmSend(api, a, { to, amountRao, fee, hex });
     })().catch(ex => { err($('#sigErr'), ex); x.rescan(); });
-  }, { collector: sigCollector(a.kind), startLabel: '📷 Signatur scannen', what: 'Signatur', hint: 'Signatur-QR vom Offline-Signierer in den Rahmen halten …', placeholder: a.kind === 'pq' ? 'pqsig:…' : '01…' });
+  }, { collector: sigCollector(a.kind), startLabel: '📷 Scan signature', what: 'Signature', hint: 'Hold the signature QR from the offline signer in the frame …', placeholder: a.kind === 'pq' ? 'pqsig:…' : '01…' });
 }
 function confirmSend(api, a, { to, amountRao, fee, hex }) {
   stopMedia();
   $('#roundCard').hidden = true; $('#sigCard').hidden = true;
-  $('#step3').innerHTML = `<div class="card confirm" id="sendConfirm"><h3>3. Senden</h3>
-    <p class="okT small">✓ Signatur passt zu genau dieser Überweisung und diesem Konto. ✓ Die Chain hat die Transaktion geprüft (nicht gesendet).</p>
-    <div class="kv"><span>An</span>${addrHtml(to, 'addr big')}</div>
-    <div class="kv total"><span>Betrag</span><b class="big">${T.fmtTao(amountRao)} TAO</b></div>
-    <div class="kv"><span>Gebühr (ca.)</span><b>${T.fmtTao(fee)} TAO</b></div>
-    <p class="small amberT">Eine Überweisung lässt sich nicht rückgängig machen.</p>
+  $('#step3').innerHTML = `<div class="card confirm" id="sendConfirm"><h3>3. Send</h3>
+    <p class="okT small">✓ The signature matches exactly this transfer and this account. ✓ The chain has checked the transaction (not sent).</p>
+    <div class="kv"><span>To</span>${addrHtml(to, 'addr big')}</div>
+    <div class="kv total"><span>Amount</span><b class="big">${T.fmtTao(amountRao)} TAO</b></div>
+    <div class="kv"><span>Fee (approx.)</span><b>${T.fmtTao(fee)} TAO</b></div>
+    <p class="small amberT">A transfer cannot be reversed.</p>
     <p class="error" id="sendErr" hidden></p>
-    <button type="button" class="btn red" id="sendGo">Jetzt senden</button><a class="btn sec" href="#/">Abbrechen</a></div>`;
+    <button type="button" class="btn red" id="sendGo">Send now</button><a class="btn sec" href="#/">Cancel</a></div>`;
   on('#sendGo', 'click', e => busy(e.target, async () => {
     err($('#sendErr'), null);
     try {
-      const r = await T.submitSigned(api.createType('Extrinsic', hex), a.address, s => { $('#sendErr').hidden = true; e.target.textContent = s; });
-      $('#step3').innerHTML = `<div class="card ok" id="sent"><h3>✓ Gesendet</h3><p class="small">${T.fmtTao(amountRao)} TAO an ${esc(to)}${r.block ? ` · Block ${r.block}` : ''}</p>
-        <p class="small"><code>${esc(r.hash)}</code></p><a class="btn sec" href="${esc(r.url)}" target="_blank" rel="noopener">Auf taostats.io ansehen</a><a class="btn" href="#/">Fertig</a></div>`;
+      const r = await T.submitSigned(api.createType('Extrinsic', hex), a.address, s => { e.target.textContent = s; });
+      $('#step3').innerHTML = `<div class="card ok" id="sent"><h3>✓ Sent</h3><p class="small">${T.fmtTao(amountRao)} TAO to ${esc(to)}${r.block ? ` · block ${r.block}` : ''}</p>
+        <p class="small"><code>${esc(r.hash)}</code></p><a class="btn sec" href="${esc(r.url)}" target="_blank" rel="noopener">View on taostats.io</a><a class="btn" href="#/">Done</a></div>`;
     } catch (ex) { err($('#sendErr'), ex); }
   }));
 }
 
-// ---------- Metadaten für den Offline-Signierer ----------
+// ---------- Metadata for the offline signer ----------
 function viewMeta() {
-  title('Metadaten');
-  html(`${nav('/meta')}<div class="card" id="metaCard"><h3>📄 Metadaten für den Offline-Signierer</h3>
-    <p class="small">Nach einem Bittensor-Update kennt der Offline-Signierer die neue Version noch nicht und meldet das beim Scannen. Dann hier die Datei der aktuellen Version herunterladen, per USB-Stick aufs Offline-Gerät kopieren und dort unter <b>📄 Version</b> laden.</p>
-    <p class="small muted" id="metaVer">Aktuelle Version wird abgefragt …</p><p class="error" id="metaErr" hidden></p>
-    <button type="button" class="btn" id="metaDl">Metadaten-Datei herunterladen</button></div>`);
-  T.getApi().then(api => { $('#metaVer').textContent = `Aktuelle Bittensor-Version im Netz: ${api.runtimeVersion.specVersion.toNumber()}`; }, e => { $('#metaVer').textContent = e.message; });
+  title('Metadata');
+  html(`${nav('/meta')}<div class="card" id="metaCard"><h3>📄 Metadata for the offline signer</h3>
+    <p class="small">After a Bittensor update the offline signer does not know the new version yet and says so when scanning. Then download the file of the current version here, copy it to the offline device via USB stick and load it there under <b>📄 Version</b>.</p>
+    <p class="small muted" id="metaVer">Querying current version …</p><p class="error" id="metaErr" hidden></p>
+    <button type="button" class="btn" id="metaDl">Download metadata file</button></div>`);
+  T.getApi().then(api => { $('#metaVer').textContent = `Current Bittensor version on the network: ${api.runtimeVersion.specVersion.toNumber()}`; }, e => { $('#metaVer').textContent = e.message; });
   on('#metaDl', 'click', e => busy(e.target, async () => {
     err($('#metaErr'), null);
     try {
       const api = await T.getApi(); const opt = await api.call.metadata.metadataAtVersion(15);
-      if (opt.isNone) throw new Error('Der Knoten liefert keine Metadaten.');
-      download(`bittensor-metadaten-${api.runtimeVersion.specVersion.toNumber()}.bin`, opt.unwrap().toU8a(true));
+      if (opt.isNone) throw new Error('The node does not deliver metadata.');
+      download(`bittensor-metadata-${api.runtimeVersion.specVersion.toNumber()}.bin`, opt.unwrap().toU8a(true));
     } catch (ex) { err($('#metaErr'), ex); }
   }));
 }

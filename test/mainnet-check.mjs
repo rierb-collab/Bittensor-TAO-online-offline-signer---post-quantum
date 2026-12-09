@@ -34,7 +34,7 @@ for (const kind of ['sr', 'pq']) {
     // QR-Rahmen hin und zurück
     const vf = new SGN.VaultFrames(); let r; for (const f of PV.frames(uos, 400)) r = vf.feed(f);
     const p = SGN.assertTransfer(SGN.parseTaoPayload(r.result, metas));
-    ok(p.method === method && p.address === from && p.lines.find(l => l.label === 'dest').value === to && /0,012345678 TAO/.test(p.lines.find(l => l.label === 'value').value), `${kind}/${method}: Offline-Anzeige stimmt`);
+    ok(p.method === method && p.address === from && p.lines.find(l => l.label === 'dest').value === to && /0.012345678 TAO/.test(p.lines.find(l => l.label === 'value').value), `${kind}/${method}: Offline-Anzeige stimmt`);
     let hex;
     if (kind === 'sr') hex = PV.attachVaultSignature(prep, from, SGN.signTao(p, pair)).hex;
     else {

@@ -15,12 +15,12 @@ const wipe = a => { if (a && a.fill) a.fill(0); };
 /** Würfel- bzw. Münzeingabe säubern. Würfel: nur 1–6. Münze: K/Kopf/H = 1, Z/Zahl/T = 0. */
 export function parseDice(s) {
   const t = String(s).replace(/[\s,;.]/g, '');
-  if (/[^1-6]/.test(t)) throw new Error('Würfelwürfe: nur Ziffern 1 bis 6.');
+  if (/[^1-6]/.test(t)) throw new Error('Dice rolls: only digits 1 to 6.');
   return t;
 }
 export function parseCoins(s) {
   const t = String(s).toUpperCase().replace(/[\s,;.]/g, '').replace(/[KH1]/g, '1').replace(/[ZT0]/g, '0');
-  if (/[^01]/.test(t)) throw new Error('Münzwürfe: nur K (Kopf) oder Z (Zahl) bzw. 1/0.');
+  if (/[^01]/.test(t)) throw new Error('Coin flips: only H (heads) or T (tails), or 1/0.');
   return t;
 }
 /** Entropie aus Würfeleingabe in Bit (Schätzung). */
@@ -32,7 +32,7 @@ export const diceBits = rolls => rolls.length * Math.log2(6);
  * Ist die Systementropie gut, bleibt der Seed sicher, egal wie schlecht die Eingabe ist – und umgekehrt.
  */
 export function mixEntropy(sys, kind, data, nBytes) {
-  if (!(sys instanceof Uint8Array) || sys.length < nBytes) throw new Error('Systementropie fehlt.');
+  if (!(sys instanceof Uint8Array) || sys.length < nBytes) throw new Error('System entropy missing.');
   const extra = utf8ToBytes(`${kind}:${data}`);
   const buf = new Uint8Array(sys.length + extra.length); buf.set(sys); buf.set(extra, sys.length);
   const h = sha256(buf); wipe(buf);
@@ -42,7 +42,7 @@ export function mixEntropy(sys, kind, data, nBytes) {
 
 /** Nur aus Würfeln (ohne Systemzufall) – identisch zu SeedSigner „Dice Rolls“ und bitcoiner.guide „Base 10“: SHA-256(würfe-string). */
 export function diceOnlyEntropy(rolls, words) {
-  if (rolls.length < DICE_ROLLS[words]) throw new Error(`Zu wenige Würfe: ${rolls.length} von mindestens ${DICE_ROLLS[words]}.`);
+  if (rolls.length < DICE_ROLLS[words]) throw new Error(`Too few rolls: ${rolls.length} of at least ${DICE_ROLLS[words]}.`);
   const h = sha256(utf8ToBytes(rolls)); const out = h.slice(0, ENT_BYTES[words]); wipe(h); return out;
 }
 
@@ -51,14 +51,14 @@ export function diceOnlyEntropy(rolls, words) {
  * Liefert { mnemonic, mode, bits } – die Wörter nur im Speicher.
  */
 export function generate({ words = 24, mode = 'system', dice = '', coins = '', sys = null } = {}) {
-  const n = ENT_BYTES[words]; if (!n) throw new Error('Nur 12 oder 24 Wörter.');
+  const n = ENT_BYTES[words]; if (!n) throw new Error('Only 12 or 24 words.');
   let ent;
   if (mode === 'dice') ent = diceOnlyEntropy(parseDice(dice), words);
   else {
     const s = sys || rnd(n);
     if (mode === 'mix') {
       const d = dice ? parseDice(dice) : '', c = coins ? parseCoins(coins) : '';
-      if (!d && !c) throw new Error('Keine eigenen Würfe eingegeben.');
+      if (!d && !c) throw new Error('No rolls entered.');
       ent = mixEntropy(s, d ? 'dice' : 'coin', d || c, n);
     } else ent = s.slice(0, n);
     if (!sys) wipe(s);
@@ -75,8 +75,8 @@ export function generate({ words = 24, mode = 'system', dice = '', coins = '', s
 export function lastWordCandidates(words) {
   const list = words.map(w => String(w).normalize('NFKD').toLowerCase().trim());
   const total = list.length + 1;
-  if (total !== 12 && total !== 24) throw new Error('11 oder 23 Wörter eingeben.');
-  const idx = list.map(w => { const i = wordlist.indexOf(w); if (i < 0) throw new Error(`„${w}“ ist kein BIP39-Wort.`); return i; });
+  if (total !== 12 && total !== 24) throw new Error('Enter 11 or 23 words.');
+  const idx = list.map(w => { const i = wordlist.indexOf(w); if (i < 0) throw new Error(`"${w}" is not a BIP39 word.`); return i; });
   const entBits = total === 12 ? 128 : 256, free = entBits - 11 * list.length; // 7 bzw. 3
   const bits = idx.map(i => i.toString(2).padStart(11, '0')).join('');
   const out = [];
@@ -92,7 +92,7 @@ export function lastWordCandidates(words) {
 }
 /** Gleichverteilt zufällig (Anzahl ist Zweierpotenz → Maske ohne Verzerrung). */
 export function pickRandom(list) {
-  const n = list.length; if (!n || (n & (n - 1))) throw new Error('Liste muss Zweierpotenz lang sein.');
+  const n = list.length; if (!n || (n & (n - 1))) throw new Error('List length must be a power of two.');
   const r = new Uint32Array(1); crypto.getRandomValues(r);
   return list[r[0] & (n - 1)];
 }

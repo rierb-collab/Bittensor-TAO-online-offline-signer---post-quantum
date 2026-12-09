@@ -27,13 +27,13 @@ export function isValidAddress(a) { try { return checkAddress(String(a).trim(), 
 /** Erklärt, warum eine Adresse nicht passt (z. B. anderes SS58-Netzformat). */
 export function addressHint(a) {
   a = String(a || '').trim();
-  if (!a) return 'Bitte Bittensor-Adresse eingeben.';
+  if (!a) return 'Please enter a Bittensor address.';
   if (isValidAddress(a)) return '';
   try {
     decodeAddress(a); // gültige SS58-Adresse, aber anderes Netz
     const b = base58Decode(a), prefix = b[0] < 64 ? b[0] : (((b[0] & 0x3f) << 2) | (b[1] >> 6) | ((b[1] & 0x3f) << 8));
-    return `Das ist eine Adresse im SS58-Format ${prefix}${prefix === 0 ? ' (Polkadot)' : prefix === 2 ? ' (Kusama)' : ''} – Bittensor nutzt Format 42 (Adressen beginnen mit 5…).`;
-  } catch { return 'Keine gültige Bittensor-Adresse (Tippfehler? SS58-Prüfsumme stimmt nicht).'; }
+    return `This is an address in SS58 format ${prefix}${prefix === 0 ? ' (Polkadot)' : prefix === 2 ? ' (Kusama)' : ''} – Bittensor uses format 42 (addresses start with 5…).`;
+  } catch { return 'Not a valid Bittensor address (typo? SS58 checksum does not match).'; }
 }
 
 export function getApi() {
@@ -52,7 +52,7 @@ export function getApi() {
       } catch (e) { lastErr = e; try { await provider.disconnect(); } catch {} }
     }
     apiP = null;
-    throw new Error('Bittensor-Node nicht erreichbar: ' + (lastErr?.message || ''));
+    throw new Error('Bittensor node not reachable: ' + (lastErr?.message || ''));
   })();
   return apiP;
 }
@@ -78,8 +78,8 @@ export async function submitSigned(tx, from, onStatus = () => {}) {
     let unsub;
     const txHash = tx.hash;
     api.rpc.author.submitAndWatchExtrinsic(tx, status => {
-      if (status.isReady || status.isBroadcast) onStatus('Gesendet, warte auf Block …');
-      if (status.isInvalid || status.isDropped || status.isUsurped) { unsub?.(); return reject(new Error('Transaktion vom Netzwerk verworfen: ' + status.type)); }
+      if (status.isReady || status.isBroadcast) onStatus('Sent, waiting for block …');
+      if (status.isInvalid || status.isDropped || status.isUsurped) { unsub?.(); return reject(new Error('Transaction dropped by the network: ' + status.type)); }
       if (status.isInBlock || status.isFinalized) {
         unsub?.();
         const blockHash = status.isInBlock ? status.asInBlock : status.asFinalized;
@@ -92,7 +92,7 @@ export async function submitSigned(tx, from, onStatus = () => {}) {
             const ev = evs.find(e => e.phase.isApplyExtrinsic && e.phase.asApplyExtrinsic.toNumber() === idx && api.events.system.ExtrinsicFailed.is(e.event));
             if (ev) { const de = ev.event.data[0]; failed = de.isModule ? (d => `${d.section}.${d.name}`)(api.registry.findMetaError(de.asModule)) : de.toString(); }
           } catch {}
-          if (failed) return reject(new Error('Transaktion fehlgeschlagen: ' + failed));
+          if (failed) return reject(new Error('Transaction failed: ' + failed));
           resolve({ hash: txHash.toHex(), block: num, blockHash: blockHash.toHex(), index: idx, url: idx >= 0 ? `https://taostats.io/extrinsic/${num}-${String(idx).padStart(4, '0')}` : explorerAddr(from), accountUrl: explorerAddr(from), chainUrl: chainBlockUrl(blockHash.toHex()) });
         }, () => resolve({ hash: txHash.toHex(), url: explorerAddr(from), accountUrl: explorerAddr(from) }));
       }
@@ -103,11 +103,11 @@ export async function submitSigned(tx, from, onStatus = () => {}) {
 export function fmtTao(rao, digits = 9) {
   const neg = rao < 0n; const s = (neg ? -rao : rao).toString().padStart(10, '0');
   let f = s.slice(-9).slice(0, digits).replace(/0+$/, '');
-  return (neg ? '-' : '') + s.slice(0, -9) + (f ? ',' + f : '');
+  return (neg ? '-' : '') + s.slice(0, -9) + (f ? '.' + f : '');
 }
 export function parseTao(str) {
   const s = String(str).trim().replace(',', '.');
-  if (!/^\d*(\.\d{0,9})?$/.test(s) || s === '' || s === '.') throw new Error('Ungültiger Betrag (max. 9 Nachkommastellen).');
+  if (!/^\d*(\.\d{0,9})?$/.test(s) || s === '' || s === '.') throw new Error('Invalid amount (max. 9 decimal places).');
   const [i, f = ''] = s.split('.');
   return BigInt(i || '0') * RAO + BigInt((f + '000000000').slice(0, 9));
 }

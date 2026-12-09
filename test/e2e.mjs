@@ -44,14 +44,14 @@ try {
   ok(words.length === 24 && SG.isValid(words.join(' ')), 'Offline: 24 gültige Wörter (Gerät + Würfel)');
   await click(o, '#wordsOk'); await click(o, '#wordsNext');
   await o.waitForSelector('#quizGo');
-  const pos = await o.$$eval('#quizCard label', l => l.map(x => Number(/Nr\. (\d+)/.exec(x.textContent)[1]) - 1));
+  const pos = await o.$$eval('#quizCard label', l => l.map(x => Number(/no\. (\d+)/.exec(x.textContent)[1]) - 1));
   for (let i = 0; i < pos.length; i++) await type(o, '#q' + i, words[pos[i]]);
   await click(o, '#quizGo');
   await o.waitForSelector('#setGo');
   await type(o, '#pin1', '246810'); await type(o, '#pin2', '246810');
   await click(o, '#setGo');
   await o.waitForSelector('#acctText', { timeout: 60000 });
-  ok(await o.$('#createdCard') && /quantensichere/.test(await text(o, '#createdCard')), 'Offline: Bestätigung „quantensicheres Konto berechnet“');
+  ok(await o.$('#createdCard') && /quantum-safe/.test(await text(o, '#createdCard')), 'Offline: Bestätigung „quantensicheres Konto berechnet“');
   const pqQr = await o.$eval('#acctText', el => el.value); // quantensicher wird zuerst gezeigt
   await click(o, '#acctSeg button[data-a="sr"]');
   const srQr = await o.$eval('#acctText', el => el.value);
@@ -84,9 +84,9 @@ try {
   await type(n, '#to', to); await type(n, '#amt', '0,5');
   await click(n, '#prep');
   await n.waitForFunction(() => !document.querySelector('#err').hidden, { timeout: 60000 });
-  ok(/Nicht genug TAO/.test(await text(n, '#err')), 'Online: Senden ohne Guthaben wird vorher gestoppt');
+  ok(/Not enough TAO/.test(await text(n, '#err')), 'Online: Senden ohne Guthaben wird vorher gestoppt');
   await n.evaluate(() => { location.hash = '#/meta'; });
-  await n.waitForFunction(() => /Version im Netz: \d+/.test(document.querySelector('#metaVer')?.textContent || ''), { timeout: 60000 });
+  await n.waitForFunction(() => /version on the network: \d+/.test(document.querySelector('#metaVer')?.textContent || ''), { timeout: 60000 });
   ok(true, 'Online: Metadaten-Seite – ' + await text(n, '#metaVer'));
 
   // ---------- Signieren (Payload wie vom Online-Programm gebaut) ----------
@@ -102,10 +102,10 @@ try {
     await o.$eval('#scanPasteBox', d => { d.open = true; });
     await type(o, '#scanText', Buffer.from(uos).toString('hex')); await click(o, '#scanTextGo');
     await o.waitForSelector('#sgTx');
-    ok((await text(o, '#sgAmt')) === '0,25 TAO' && (await o.$eval('#sgTx .addr.big', e => e.dataset.addr)) === to, `Offline ${kind}: Empfänger und Betrag angezeigt`);
+    ok((await text(o, '#sgAmt')) === '0.25 TAO' && (await o.$eval('#sgTx .addr.big', e => e.dataset.addr)) === to, `Offline ${kind}: Empfänger und Betrag angezeigt`);
     await type(o, '#pin', '111111'); await click(o, '#sgSign');
     await o.waitForFunction(() => !document.querySelector('#sgErr').hidden, { timeout: 60000 }).catch(async e => { console.log('DBG', await o.$eval('#sgTx', x => x.innerHTML.slice(-700)), problems); throw e; });
-    ok(/Falsche PIN/.test(await text(o, '#sgErr')), `Offline ${kind}: falsche PIN abgelehnt`);
+    ok(/Wrong PIN/.test(await text(o, '#sgErr')), `Offline ${kind}: falsche PIN abgelehnt`);
     await type(o, '#pin', '246810'); await click(o, '#sgSign');
     await o.waitForSelector('#sgOutText', { timeout: 60000 });
     const sig = await o.$eval('#sgOutText', e => e.value);
@@ -118,7 +118,11 @@ try {
   await api.disconnect();
   await o.reload(); await o.waitForSelector('#sgCard');
   const ls = await o.evaluate(() => localStorage.getItem('taosigner-v1'));
-  ok(!words.some(w => ls.includes(w)), 'Offline: Speicher enthält keine Wörter im Klartext');
+  // Kurze Wörter können zufällig in Base64/Adressen auftauchen → auf Wortfolgen und die Seed-Felder prüfen
+  const hit = words.filter(w => ls.includes(w));
+  const stObj = JSON.parse(ls);
+  ok(!ls.includes(words.slice(0, 2).join(' ')) && !words.some((w, i) => i && ls.includes(words[i - 1] + ' ' + w)) && !('mnemonic' in stObj) && typeof stObj.blob?.ct === 'string',
+    'Offline: Speicher enthält keine Wörter im Klartext (nur verschlüsselt)' + (hit.length ? ` · zufällige Teilstrings: ${hit.length}` : ''));
 
   // ---------- Seed eingeben: Wortfelder, Vervollständigung, Einfügen, Passphrase ----------
   const ctx = await browser.createBrowserContext();
@@ -149,7 +153,7 @@ try {
   await type(imp, '#pin1', '135791'); await type(imp, '#pin2', '135791');
   await click(imp, '#setGo');
   await imp.waitForFunction(() => !document.querySelector('#setErr').hidden);
-  ok(/Passphrasen stimmen nicht/.test(await text(imp, '#setErr')), 'Import: abweichende Passphrase-Wiederholung abgelehnt');
+  ok(/passphrases do not match/.test(await text(imp, '#setErr')), 'Import: abweichende Passphrase-Wiederholung abgelehnt');
   await type(imp, '#pp2', 'Test Pass'); await click(imp, '#setGo');
   await imp.waitForSelector('#acctText', { timeout: 60000 });
   const pqImp = await imp.$eval('#acctText', e => e.value);
@@ -167,6 +171,37 @@ try {
   await click(imp, '#wordsSkip');
   await imp.waitForSelector('#setGo');
   ok(true, 'Kontrolle übersprungen → direkt zu PIN');
+  // Ohne PIN einrichten (PIN optional)
+  await click(imp, '#setGo');
+  await imp.waitForSelector('#acctText', { timeout: 60000 });
+  const noPinAddr = /^substrate:([^:]+)/.exec(await imp.$eval('#acctSeg button[data-a="sr"]', b => { b.click(); return document.querySelector('#acctText').value; }))[1];
+  ok(await imp.evaluate(() => !!JSON.parse(localStorage.getItem('taosigner-v1')).nopin), 'Ohne PIN eingerichtet');
+  {
+    const api2 = await T.getApi();
+    const prep = await TX.prepareCall(api2, { from: noPinAddr, tx: api2.tx.balances.transferKeepAlive(to, 1000000000n), era: 128 });
+    const uos = PV.buildUos({ pubKey: PV.pubKeyOf(noPinAddr), crypto: 'sr25519', proof: prep.proof, exPayload: prep.exPayload });
+    await imp.evaluate(() => { location.hash = '#/'; });
+    await imp.waitForSelector('#scanTextGo');
+    await imp.$eval('#scanPasteBox', d => { d.open = true; });
+    await type(imp, '#scanText', Buffer.from(uos).toString('hex')); await click(imp, '#scanTextGo');
+    await imp.waitForSelector('#sgSign');
+    ok(!(await imp.$('#pin')), 'Ohne PIN: kein PIN-Feld beim Signieren');
+    await click(imp, '#sgSign');
+    await imp.waitForSelector('#sgOutText', { timeout: 60000 });
+    const c = await PQT.validatePq(api2, { hex: PV.attachVaultSignature(prep, noPinAddr, await imp.$eval('#sgOutText', e => e.value)).hex });
+    ok(!c.ok && c.reason === 'Payment', 'Ohne PIN signiert, Chain akzeptiert Signatur (Payment)');
+    await api2.disconnect();
+  }
+  // PIN nachträglich setzen und wieder entfernen
+  await imp.evaluate(() => { location.hash = '#/settings'; });
+  await imp.waitForSelector('#pinGo');
+  ok(!(await imp.$('#pinShow')), 'Ohne PIN: Wörter anzeigen ohne PIN-Feld');
+  await type(imp, '#pin1', '8642'); await type(imp, '#pin2', '8642'); await click(imp, '#pinGo');
+  await imp.waitForFunction(() => document.querySelector('#pinShow'), { timeout: 30000 });
+  ok(await imp.evaluate(() => !JSON.parse(localStorage.getItem('taosigner-v1')).nopin), 'PIN nachträglich gesetzt');
+  await type(imp, '#pinOld', '8642'); await click(imp, '#pinGo');
+  await imp.waitForFunction(() => !document.querySelector('#pinShow'), { timeout: 30000 });
+  ok(await imp.evaluate(() => !!JSON.parse(localStorage.getItem('taosigner-v1')).nopin), 'PIN wieder entfernt');
   await ctx.close();
 
   // ---------- Letztes Wort ----------

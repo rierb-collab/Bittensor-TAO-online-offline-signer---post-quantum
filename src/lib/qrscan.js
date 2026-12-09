@@ -24,13 +24,13 @@ export function cameraSupport() {
 export function cameraError(e) {
   const n = e?.name || '', m = String(e?.message || e || '');
   if (n === 'NotAllowedError' || n === 'PermissionDeniedError' || /Permission|denied|not allowed/i.test(m))
-    return 'Kamerazugriff verweigert. Bitte erlauben: iPhone › Einstellungen › Safari › Kamera „Erlauben“ (bzw. „aA“ in der Adressleiste › Website-Einstellungen); Android/Chrome › Schloss-Symbol › Berechtigungen › Kamera; Notebook › Kamera-Symbol in der Adressleiste. Danach „Kamera starten“ erneut tippen.';
-  if (n === 'NotFoundError' || n === 'DevicesNotFoundError' || n === 'OverconstrainedError') return 'Keine Kamera gefunden. Bitte ein Gerät mit Kamera verwenden oder unten den Text einfügen.';
-  if (n === 'NotReadableError' || n === 'TrackStartError' || n === 'AbortError') return 'Die Kamera ist belegt (andere App oder anderer Tab?) oder ließ sich nicht starten. Bitte schließen und erneut versuchen.';
-  if (n === 'SecurityError' || n === 'NO_HTTPS') return 'Kamera nur über HTTPS bzw. in der installierten App verfügbar.';
-  if (n === 'NO_CAMERA_API') return 'Dieser Browser erlaubt keinen Kamerazugriff. Bitte Safari (iPhone), Chrome (Android) oder Chrome/Edge/Firefox/Safari am Notebook verwenden.';
-  if (/wasm|WebAssembly|Aborted/i.test(m)) return 'QR-Leser konnte nicht geladen werden (' + m.slice(0, 80) + ').';
-  return 'Kamerafehler: ' + (m || n);
+    return 'Camera access denied. Please allow it: Android/Chrome › lock icon › Permissions › Camera; iPhone › Settings › Safari › Camera "Allow"; laptop › camera icon in the address bar. Then tap "Start camera" again.';
+  if (n === 'NotFoundError' || n === 'DevicesNotFoundError' || n === 'OverconstrainedError') return 'No camera found. Please use a device with a camera or paste the text below.';
+  if (n === 'NotReadableError' || n === 'TrackStartError' || n === 'AbortError') return 'The camera is busy (another app or tab?) or could not be started. Please close it and try again.';
+  if (n === 'SecurityError' || n === 'NO_HTTPS') return 'Camera only available via HTTPS, a local file or the installed app.';
+  if (n === 'NO_CAMERA_API') return 'This browser does not allow camera access. Please use Chrome (Android), Safari (iPhone) or Chrome/Edge/Firefox/Safari on a laptop.';
+  if (/wasm|WebAssembly|Aborted/i.test(m)) return 'QR reader could not be loaded (' + m.slice(0, 80) + ').';
+  return 'Camera error: ' + (m || n);
 }
 
 /**

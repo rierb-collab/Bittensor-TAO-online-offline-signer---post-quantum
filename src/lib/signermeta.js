@@ -12,9 +12,9 @@ const readStored = () => { try { return JSON.parse(store()?.getItem(LS) || '{}')
 export async function metas() {
   if (cache) return cache;
   const list = [];
-  try { const b = (await import('../data/finney-metadata.bin')).default; const m = loadMeta(b); m.source = 'gebündelt'; list.push(m); } catch { /* ohne gebündelte Metadaten: nur geladene */ }
+  try { const b = (await import('../data/finney-metadata.bin')).default; const m = loadMeta(b); m.source = 'built-in'; list.push(m); } catch { /* ohne gebündelte Metadaten: nur geladene */ }
   for (const b64 of Object.values(readStored())) {
-    try { const m = loadMeta(base64.decode(b64)); m.source = 'geladen'; if (!list.some(x => x.specVersion === m.specVersion)) list.push(m); } catch { /* kaputter Eintrag */ }
+    try { const m = loadMeta(base64.decode(b64)); m.source = 'loaded'; if (!list.some(x => x.specVersion === m.specVersion)) list.push(m); } catch { /* kaputter Eintrag */ }
   }
   cache = list.sort((a, b) => b.specVersion - a.specVersion);
   return cache;
@@ -24,7 +24,7 @@ export async function addMetaFile(bytes) {
   const m = loadMeta(bytes);
   const all = readStored(); all[m.specVersion] = base64.encode(bytes);
   for (const k of Object.keys(all).map(Number).sort((a, b) => b - a).slice(2)) delete all[k];
-  try { store()?.setItem(LS, JSON.stringify(all)); } catch { throw new Error('Speicher voll – Metadaten konnten nicht abgelegt werden.'); }
+  try { store()?.setItem(LS, JSON.stringify(all)); } catch { throw new Error('Storage full – metadata could not be saved.'); }
   cache = null;
   return m;
 }

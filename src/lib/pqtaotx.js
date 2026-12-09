@@ -27,7 +27,7 @@ export async function preparePq(api, { account, tx, era = 64, nonce: fixedNonce 
 /** Signiert lokal mit dem ML-DSA-Schlüssel und baut die fertigen Extrinsic-Bytes. */
 export function signPq(prep, key) {
   const signer = signPayload(key, prep.blob);
-  if (!verifySigner(signer, prep.blob)) throw Object.assign(new Error('Signatur ungültig'), { code: 'BAD_SIG' });
+  if (!verifySigner(signer, prep.blob)) throw Object.assign(new Error('Signature invalid'), { code: 'BAD_SIG' });
   prep.tx.addSignature(prep.from, { ed25519: CARRIER }, prep.json);
   const bytes = spliceSigner(prep.tx.toU8a(), key.account, signer);
   return { bytes, hex: u8aToHex(bytes), length: bytes.length };
@@ -71,8 +71,8 @@ export async function buildPqTransfer(api, key, { to, amountRao, keepAlive = tru
  */
 export function attachPqSigner(prep, address, signer) {
   const account = decodeAddress(address);
-  if (signer.length !== SIGNER_LEN || !u8aEq(signer.subarray(0, 32), account)) throw Object.assign(new Error('Signatur stammt von einem anderen Konto.'), { code: 'BAD_SIG' });
-  if (!verifySigner(signer, prep.blob)) throw Object.assign(new Error('Signatur passt nicht zu dieser Transaktion (anderer QR oder veraltet?).'), { code: 'BAD_SIG' });
+  if (signer.length !== SIGNER_LEN || !u8aEq(signer.subarray(0, 32), account)) throw Object.assign(new Error('Signature comes from a different account.'), { code: 'BAD_SIG' });
+  if (!verifySigner(signer, prep.blob)) throw Object.assign(new Error('Signature does not match this transaction (different QR or outdated?).'), { code: 'BAD_SIG' });
   prep.tx.addSignature(address, { ed25519: CARRIER }, prep.json);
   const bytes = spliceSigner(prep.tx.toU8a(), account, signer);
   return { bytes, hex: u8aToHex(bytes), length: bytes.length };

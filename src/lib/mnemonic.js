@@ -3,10 +3,10 @@ import { wordlist } from '@scure/bip39/wordlists/english.js';
 export const normalize = m => String(m).normalize('NFKD').toLowerCase().trim().split(/\s+/).join(' ');
 export function check(m) {
   const n = normalize(m), words = n.split(' ');
-  if (![12, 15, 18, 21, 24].includes(words.length)) return { ok: false, msg: `${words.length} Wörter – erwartet werden 12 oder 24.` };
+  if (![12, 15, 18, 21, 24].includes(words.length)) return { ok: false, msg: `${words.length} words – 12 or 24 expected.` };
   const bad = words.filter(w => !wordlist.includes(w));
-  if (bad.length) return { ok: false, msg: 'Unbekannte Wörter: ' + bad.join(', ') };
-  if (!validateMnemonic(n, wordlist)) return { ok: false, msg: 'Prüfsumme stimmt nicht – Tippfehler oder falsche Reihenfolge?' };
+  if (bad.length) return { ok: false, msg: 'Unknown words: ' + bad.join(', ') };
+  if (!validateMnemonic(n, wordlist)) return { ok: false, msg: 'Checksum does not match – typo or wrong order?' };
   return { ok: true, value: n };
 }
 

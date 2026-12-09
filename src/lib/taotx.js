@@ -11,9 +11,9 @@ export async function chainMetadata(api) {
   const specVersion = api.runtimeVersion.specVersion.toNumber();
   if (metaCache.has(specVersion)) return metaCache.get(specVersion);
   const has = api.call?.metadata?.metadataAtVersion;
-  if (!has) throw Object.assign(new Error('Node liefert keine Metadaten v15'), { code: 'NO_META' });
+  if (!has) throw Object.assign(new Error('Node does not deliver metadata v15'), { code: 'NO_META' });
   const opt = await api.call.metadata.metadataAtVersion(15);
-  if (opt.isNone) throw Object.assign(new Error('Node liefert keine Metadaten v15'), { code: 'NO_META' });
+  if (opt.isNone) throw Object.assign(new Error('Node does not deliver metadata v15'), { code: 'NO_META' });
   const bytes = opt.unwrap().toU8a(true);
   const m = merkleizeFrom(bytes, { specName: api.runtimeVersion.specName.toString(), specVersion });
   metaCache.set(specVersion, m);
@@ -37,7 +37,7 @@ export async function prepareTransfer(api, { from, to, amountRao, era = 64 }) {
 }
 /** Wie prepareTransfer, aber für einen beliebigen Call (z. B. multisig.asMulti) – Ledger/Vault-Payload inkl. Metadaten-Beweis. */
 export async function prepareCall(api, { from, tx, era = 64, nonce: fixedNonce }) {
-  if (!hasMetadataHashExt(api)) throw Object.assign(new Error('Runtime ohne CheckMetadataHash'), { code: 'NO_META' });
+  if (!hasMetadataHashExt(api)) throw Object.assign(new Error('Runtime without CheckMetadataHash'), { code: 'NO_META' });
   const meta = await chainMetadata(api);
   // fixedNonce: für MEV-Shield (Hülle N, innere Tx N+1) – sonst die nächste freie Nonce des Kontos
   const [nonce, header] = await Promise.all([fixedNonce != null ? api.registry.createType('u32', fixedNonce) : api.rpc.system.accountNextIndex(from), api.rpc.chain.getHeader()]);

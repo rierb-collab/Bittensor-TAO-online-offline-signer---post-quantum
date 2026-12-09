@@ -9,7 +9,7 @@ export const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;'
 export const on = (el, ev, fn) => { const e = typeof el === 'string' ? $(el) : el; if (e) e.addEventListener(ev, fn); return e; };
 export const NOAUTO = 'autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false"';
 export const toHex = b => Array.from(b, x => x.toString(16).padStart(2, '0')).join('');
-export const fromHex = s => { const t = String(s).trim().replace(/^0x/i, ''); if (!/^([0-9a-fA-F]{2})+$/.test(t)) throw new Error('Kein gültiger Hex-Text.'); return Uint8Array.from(t.match(/../g), h => parseInt(h, 16)); };
+export const fromHex = s => { const t = String(s).trim().replace(/^0x/i, ''); if (!/^([0-9a-fA-F]{2})+$/.test(t)) throw new Error('Not valid hex text.'); return Uint8Array.from(t.match(/../g), h => parseInt(h, 16)); };
 
 /** Fehler in ein <p class="error"> schreiben (null → ausblenden). */
 export function err(el, e) {
@@ -45,7 +45,7 @@ export function qrCanvas(text, label = 'QR-Code') {
 }
 
 const SPEEDS = [2, 3, 4, 6, 8];
-const SIZES = { S: { len: 400, label: 'Niedrig (kleine QR, mehr Bilder)' }, M: { len: 800, label: 'Mittel (Standard)' }, L: { len: 1600, label: 'Hoch (große QR, weniger Bilder)' } };
+const SIZES = { S: { len: 400, label: 'Low (small QR, more frames)' }, M: { len: 800, label: 'Medium (default)' }, L: { len: 1600, label: 'High (large QR, fewer frames)' } };
 function prefs() { try { const p = JSON.parse(localStorage.getItem('taosigner-qr') || '{}'); return { fps: SPEEDS.includes(p.fps) ? p.fps : 3, size: SIZES[p.size] ? p.size : 'M' }; } catch { return { fps: 3, size: 'M' }; } }
 
 /**
@@ -56,15 +56,15 @@ export function animQr(box, bytes, { id = 'aqr', label = 'QR-Code' } = {}) {
   const p = prefs();
   box.innerHTML = `<div class="aqrbox"><canvas class="qr anim" id="${id}" aria-label="${esc(label)}"></canvas></div>
     <p class="small muted center" id="${id}Info"></p>
-    <div class="grid2 qrset"><label>Geschwindigkeit<select id="${id}Fps">${SPEEDS.map(f => `<option value="${f}" ${f === p.fps ? 'selected' : ''}>${f} Bilder/s</option>`).join('')}</select></label>
-      <label>QR-Dichte<select id="${id}Size">${Object.entries(SIZES).map(([k, v]) => `<option value="${k}" ${k === p.size ? 'selected' : ''}>${v.label}</option>`).join('')}</select></label></div>
-    <button type="button" class="btn sec" id="${id}Pause">⏸ Anhalten</button>`;
+    <div class="grid2 qrset"><label>Speed<select id="${id}Fps">${SPEEDS.map(f => `<option value="${f}" ${f === p.fps ? 'selected' : ''}>${f} frames/s</option>`).join('')}</select></label>
+      <label>QR density<select id="${id}Size">${Object.entries(SIZES).map(([k, v]) => `<option value="${k}" ${k === p.size ? 'selected' : ''}>${v.label}</option>`).join('')}</select></label></div>
+    <button type="button" class="btn sec" id="${id}Pause">⏸ Pause</button>`;
   const canvas = $('#' + id, box), info = $('#' + id + 'Info', box);
   let fr = [], k = 0, timer = null, paused = false;
   const tick = () => {
     const f = fr[k % fr.length], n = drawQr(canvas, toQrString(f));
     canvas.dataset.idx = k % fr.length; canvas.dataset.total = fr.length;
-    info.textContent = fr.length > 1 ? `Bild ${k % fr.length + 1} von ${fr.length} · ${p.fps} Bilder/s · ${n}×${n} Module` : `Ein einzelner QR-Code · ${n}×${n} Module`;
+    info.textContent = fr.length > 1 ? `Frame ${k % fr.length + 1} of ${fr.length} · ${p.fps} frames/s · ${n}×${n} modules` : `A single QR code · ${n}×${n} modules`;
     k++;
   };
   const run = () => { clearInterval(timer); timer = null; if (!paused && fr.length > 1) timer = setInterval(tick, Math.round(1000 / p.fps)); };
@@ -72,7 +72,7 @@ export function animQr(box, bytes, { id = 'aqr', label = 'QR-Code' } = {}) {
   const save = () => { try { localStorage.setItem('taosigner-qr', JSON.stringify(p)); } catch { /* egal */ } };
   on($('#' + id + 'Fps', box), 'change', e => { p.fps = Number(e.target.value); save(); run(); });
   on($('#' + id + 'Size', box), 'change', e => { p.size = e.target.value; save(); setup(); });
-  on($('#' + id + 'Pause', box), 'click', e => { paused = !paused; e.target.textContent = paused ? '▶ Weiter' : '⏸ Anhalten'; run(); });
+  on($('#' + id + 'Pause', box), 'click', e => { paused = !paused; e.target.textContent = paused ? '▶ Resume' : '⏸ Pause'; run(); });
   setup();
   const ctl = { stop() { clearInterval(timer); timer = null; }, get frames() { return fr; } };
   MEDIA.push(ctl); return ctl;
@@ -85,24 +85,24 @@ export const textCollector = parse => () => ({ feed(text) { return { state: 'don
  * Kamera-Scanner mit Text-Ersatz. collector(): { feed(text, bytes) → { state: 'progress'|'same'|'done', got, total, progress, result } }.
  * onResult(result, { rescan }) wird einmal aufgerufen, wenn alles gelesen ist.
  */
-export function scanPanel(box, onResult, { collector, startLabel = '📷 Kamera starten', what = 'QR-Code', hint = 'QR-Code in den Rahmen halten …', placeholder = '' } = {}) {
+export function scanPanel(box, onResult, { collector, startLabel = '📷 Start camera', what = 'QR code', hint = 'Hold the QR code in the frame …', placeholder = '' } = {}) {
   const sup = cameraSupport();
   box.innerHTML = `<div class="scanwrap" id="scanWrap" hidden><video id="scanVideo" playsinline muted autoplay></video><div class="scanframe"></div></div>
     <div class="progress" id="scanProg" hidden><div id="scanBar"></div></div>
     <p class="small" id="scanInfo">${sup.ok && sup.secure ? '' : esc(cameraError({ name: sup.secure ? 'NO_CAMERA_API' : 'NO_HTTPS' }))}</p>
     <p class="error" id="scanErr" hidden></p>
     <button type="button" class="btn" id="scanStart">${esc(startLabel)}</button>
-    <div class="grid2" id="scanCtl" hidden><button type="button" class="btn sec" id="scanSwitch">🔄 Kamera wechseln</button><button type="button" class="btn sec" id="scanStop">■ Stopp</button></div>
-    <details class="small" id="scanPasteBox"><summary>Ohne Kamera: Text einfügen</summary>
+    <div class="grid2" id="scanCtl" hidden><button type="button" class="btn sec" id="scanSwitch">🔄 Switch camera</button><button type="button" class="btn sec" id="scanStop">■ Stop</button></div>
+    <details class="small" id="scanPasteBox"><summary>No camera: paste text</summary>
       <textarea id="scanText" rows="3" ${NOAUTO} placeholder="${esc(placeholder)}"></textarea>
-      <button type="button" class="btn sec" id="scanTextGo">Übernehmen</button></details>`;
+      <button type="button" class="btn sec" id="scanTextGo">Apply</button></details>`;
   let sc = null, col = collector(), done = false;
   const q = s => $(s, box);
   const info = t => { q('#scanInfo').textContent = t; };
   const showErr = e => err(q('#scanErr'), e);
   const progress = r => {
     q('#scanProg').hidden = false; q('#scanBar').style.width = Math.round((r.progress || 0) * 100) + '%';
-    info(r.total > 1 ? `${what}: ${r.got} von ${r.total} Teilen · ${Math.round(r.progress * 100)} %` : r.state === 'done' ? `${what} gelesen.` : `${what}: lese …`);
+    info(r.total > 1 ? `${what}: ${r.got} of ${r.total} parts · ${Math.round(r.progress * 100)} %` : r.state === 'done' ? `${what} read.` : `${what}: reading …`);
   };
   const ui = running => { q('#scanWrap').hidden = !running; q('#scanCtl').hidden = !running; q('#scanStart').hidden = running; };
   const stop = () => { if (sc) { sc.stop(); MEDIA = MEDIA.filter(x => x !== sc); sc = null; } ui(false); };
@@ -122,8 +122,8 @@ export function scanPanel(box, onResult, { collector, startLabel = '📷 Kamera 
     showErr(null); rescan();
     try {
       stop();
-      sc = new QrScanner(q('#scanVideo'), handle, x => { if (x.ended) { showErr(new Error('Kamera wurde beendet.')); stop(); } });
-      MEDIA.push(sc); ui(true); info('Kamera startet …');
+      sc = new QrScanner(q('#scanVideo'), handle, x => { if (x.ended) { showErr(new Error('Camera was stopped.')); stop(); } });
+      MEDIA.push(sc); ui(true); info('Starting camera …');
       await sc.start();
       if (!sc) return;
       info(hint);
@@ -131,13 +131,13 @@ export function scanPanel(box, onResult, { collector, startLabel = '📷 Kamera 
     } catch (e) { stop(); showErr(new Error(cameraError(e))); }
   };
   on(q('#scanStart'), 'click', start);
-  on(q('#scanStop'), 'click', () => { stop(); info('Kamera gestoppt.'); });
+  on(q('#scanStop'), 'click', () => { stop(); info('Camera stopped.'); });
   on(q('#scanSwitch'), 'click', async () => { try { await sc?.switchCamera(); } catch (e) { showErr(new Error(cameraError(e))); } });
   on(q('#scanTextGo'), 'click', () => {
     const t = q('#scanText').value.trim(); if (!t) return;
     rescan();
     for (const line of t.split(/\s*\n\s*/)) { handle(line, null); if (done) break; }
-    if (!done && q('#scanErr').hidden) showErr(new Error('Unvollständig – bitte alle Teile einfügen.'));
+    if (!done && q('#scanErr').hidden) showErr(new Error('Incomplete – please paste all parts.'));
   });
   return { start, stop, rescan };
 }

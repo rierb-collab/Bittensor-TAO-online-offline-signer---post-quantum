@@ -39,13 +39,13 @@ const err = (msg, code) => Object.assign(new Error(msg), { code });
 /** 24 Wörter (256 Bit) + optionale Passphrase → 32-Byte-Master (wie Bittensor-SDK). */
 export function masterFromMnemonic(mnemonic, passphrase = '') {
   const m = String(mnemonic || '').trim().toLowerCase().split(/\s+/).join(' ');
-  if (m.split(' ').length !== 24) throw err('Quantensichere Wallets brauchen genau 24 Wörter', 'PQ_WORDS');
-  if (!validateMnemonic(m, wordlist)) throw err('Seed ungültig (Prüfsumme)', 'BAD_MNEMONIC');
+  if (m.split(' ').length !== 24) throw err('Quantum-safe wallets need exactly 24 words', 'PQ_WORDS');
+  if (!validateMnemonic(m, wordlist)) throw err('Invalid seed (checksum)', 'BAD_MNEMONIC');
   return mnemonicToSeedSync(m, passphrase || '').slice(0, 32);
 }
 
 export function deriveKeySeed(master, profile = PROFILE_FIXED, role = 0, index = 0) {
-  if (role !== 0) throw err('Nur Transaktions-Schlüssel', 'PQ_ROLE');
+  if (role !== 0) throw err('Transaction keys only', 'PQ_ROLE');
   return hkdf(sha512, master, DERIVE_SALT, cat(Uint8Array.of(VERSION, profile, role), u64le(index)), 32);
 }
 export const commitment = pk => shake256(cat(KEY_DOMAIN, Uint8Array.of(VERSION, 4), pk), { dkLen: 64 });
@@ -71,7 +71,7 @@ export function keyFromMaster(master, limit = SEARCH_LIMIT) {
     const account = accountOf(descriptor);
     if (rejectsLegacy(account)) return { index, publicKey, secretKey, commit, descriptor, account };
   }
-  throw err('Schlüsselsuche erschöpft', 'PQ_EXHAUSTED');
+  throw err('Key search exhausted', 'PQ_EXHAUSTED');
 }
 export const keyFromMnemonic = (mnemonic, passphrase = '') => keyFromMaster(masterFromMnemonic(mnemonic, passphrase));
 
@@ -90,8 +90,8 @@ export function signPayload(key, payload, extraEntropy) {
   const header = headerOf(key);
   const transcript = cat(TX_DOMAIN, header, payload);
   const sig = ml_dsa65.sign(transcript, key.secretKey, { context: TX_CONTEXT, ...(extraEntropy ? { extraEntropy } : {}) });
-  if (sig.length !== SIG_LEN) throw err('Signaturlänge unerwartet', 'BAD_SIG');
-  if (!ml_dsa65.verify(sig, transcript, key.publicKey, { context: TX_CONTEXT })) throw err('Eigene Signatur ungültig', 'BAD_SIG');
+  if (sig.length !== SIG_LEN) throw err('Unexpected signature length', 'BAD_SIG');
+  if (!ml_dsa65.verify(sig, transcript, key.publicKey, { context: TX_CONTEXT })) throw err('Own signature invalid', 'BAD_SIG');
   return cat(header, sig);
 }
 
@@ -117,7 +117,7 @@ const readCompact = (b, i) => {
   if (m === 0) return [b[i] >> 2, 1];
   if (m === 1) return [(b[i] | (b[i + 1] << 8)) >> 2, 2];
   if (m === 2) return [((b[i] | (b[i + 1] << 8) | (b[i + 2] << 16) | (b[i + 3] << 24)) >>> 2), 4];
-  throw err('Länge zu groß', 'BAD_TX');
+  throw err('Length too large', 'BAD_TX');
 };
 
 /**
@@ -128,8 +128,8 @@ export function spliceSigner(placeholderTx, account, signer) {
   const [len, off] = readCompact(placeholderTx, 0);
   const body = placeholderTx.subarray(off);
   if (body.length !== len || body[0] !== 0x84 || body[1] !== 0x00) throw err('Unerwartetes Extrinsic-Format', 'BAD_TX');
-  if (!eq(body.subarray(2, 34), account)) throw err('Platzhalter-Konto passt nicht', 'BAD_TX');
-  if (body[34] !== 0x00 || !eq(body.subarray(35, 99), CARRIER)) throw err('Platzhalter-Signatur passt nicht', 'BAD_TX');
+  if (!eq(body.subarray(2, 34), account)) throw err('Placeholder account does not match', 'BAD_TX');
+  if (body[34] !== 0x00 || !eq(body.subarray(35, 99), CARRIER)) throw err('Placeholder signature does not match', 'BAD_TX');
   const out = cat(Uint8Array.of(0x84, 0x02), compact(signer.length), signer, body.subarray(34));
   return cat(compact(out.length), out);
 }
@@ -139,13 +139,13 @@ const GENESIS_RE = /^0x2f0555cc76fc2840a25a6ea3b9637146806f1f44b090c175ffde2a7e5
 /** Konto-QR „substrate:Adresse:Genesis:mldsa65:Descriptor“ lesen und die Adresse aus dem Descriptor nachrechnen. */
 export function parsePqAccountQr(text) {
   const m = /^substrate:([1-9A-HJ-NP-Za-km-z]{40,60}):(0x[0-9a-fA-F]{64}):mldsa65:(0x[0-9a-fA-F]{132})$/.exec(String(text || '').trim());
-  if (!m) throw err('Kein Konto-QR eines quantensicheren Kontos (erwartet „substrate:…:mldsa65:…“ vom Offline-Signierer dieser App).', 'NOT_PQ_ACCOUNT');
-  if (!GENESIS_RE.test(m[2])) throw err('Konto gehört nicht zu Bittensor (anderes Netz).', 'WRONG_NETWORK');
+  if (!m) throw err('Not an account QR of a quantum-safe account (expected "substrate:…:mldsa65:…" from the offline signer).', 'NOT_PQ_ACCOUNT');
+  if (!GENESIS_RE.test(m[2])) throw err('Account does not belong to Bittensor (other network).', 'WRONG_NETWORK');
   let account;
-  try { account = decodeAddress(m[1]); } catch { throw err('Adresse im QR ungültig (Prüfsumme).', 'BAD_ADDRESS'); }
+  try { account = decodeAddress(m[1]); } catch { throw err('Address in the QR is invalid (checksum).', 'BAD_ADDRESS'); }
   const descriptor = unhex(m[3]);
-  if (descriptor[0] !== VERSION || descriptor[1] !== PROFILE_FIXED) throw err('Unbekanntes quantensicheres Verfahren (erwartet ML-DSA-65 Standard).', 'PQ_PROFILE');
-  if (!eq(accountOf(descriptor), account) || !rejectsLegacy(account)) throw err('Adresse passt nicht zum Descriptor – QR beschädigt oder manipuliert.', 'PQ_MISMATCH');
+  if (descriptor[0] !== VERSION || descriptor[1] !== PROFILE_FIXED) throw err('Unknown quantum-safe scheme (expected ML-DSA-65 standard).', 'PQ_PROFILE');
+  if (!eq(accountOf(descriptor), account) || !rejectsLegacy(account)) throw err('Address does not match the descriptor – QR damaged or manipulated.', 'PQ_MISMATCH');
   return { address: m[1], descriptor: hex(descriptor), account };
 }
 /** Signer (5367 B) für den Rückweg: binär mit Kennung „KWPQ1“ (für animierte QR-Rahmen) bzw. als Text „pqsig:…“. */
@@ -155,10 +155,10 @@ export const signerToText = signer => 'pqsig:' + hex(signer).slice(2);
 export function signerFrom(input) {
   if (typeof input === 'string') {
     const m = /^pqsig:([0-9a-fA-F]+)$/.exec(input.trim().replace(/\s+/g, ''));
-    if (!m) throw err('Keine quantensichere Signatur (erwartet „pqsig:…“).', 'NOT_SIG');
+    if (!m) throw err('Not a quantum-safe signature (expected "pqsig:…").', 'NOT_SIG');
     input = unhex('0x' + m[1]);
   } else if (input instanceof Uint8Array && eq(input.subarray(0, 5), SIG_MAGIC)) input = input.subarray(5);
-  if (!(input instanceof Uint8Array) || input.length !== SIGNER_LEN) throw err(`Quantensichere Signatur hat falsche Länge (${input?.length ?? 0} statt ${SIGNER_LEN} Bytes).`, 'NOT_SIG');
+  if (!(input instanceof Uint8Array) || input.length !== SIGNER_LEN) throw err(`Quantum-safe signature has the wrong length (${input?.length ?? 0} instead of ${SIGNER_LEN} bytes).`, 'NOT_SIG');
   return input.slice();
 }
 

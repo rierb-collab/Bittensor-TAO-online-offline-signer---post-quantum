@@ -19,7 +19,7 @@ export async function encrypt(secret, pin) {
 export async function decrypt(blob, pin) {
   const key = await deriveKey(pin, unb64(blob.salt), blob.iter);
   try { return JSON.parse(dec.decode(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: unb64(blob.iv) }, key, unb64(blob.ct)))); }
-  catch { throw new Error('Falsche PIN'); }
+  catch { throw new Error('Wrong PIN'); }
 }
 /** Klartext neben den Blobs: der zufällige Schlüssel macht die AES-Hülle kryptographisch gleichwertig unverschlüsselt. */
 export const NO_PIN_WARN = 'Ohne PIN wird dein Seed unverschlüsselt in diesem Browser gespeichert. Jeder mit Zugriff auf dieses Gerät kann die Wallet öffnen und Geld senden. Nur für Test-Wallets/kleine Beträge.';
@@ -68,7 +68,7 @@ export async function sealWith(secret, key, meta) {
 }
 export async function openWith(blob, key) {
   try { return JSON.parse(dec.decode(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: unb64(blob.iv) }, key, unb64(blob.ct)))); }
-  catch { throw new Error('Falsche PIN'); }
+  catch { throw new Error('Wrong PIN'); }
 }
 
 /** Blobs mit altem PIN-Material auf neues umschlüsseln. noPin: true legt noPinKey = newPin ab und markiert den Tresor. */
