@@ -139,6 +139,11 @@ try {
   await imp.goto(off + '#/import');
   await imp.waitForSelector('#w23');
   ok((await imp.$$('#wgGrid input')).length === 24, 'Import: 24 einzelne Wortfelder');
+  ok(await imp.$eval('#imp12Warn', e => e.hidden), 'Import: bei 24 Wörtern kein 12-Wörter-Hinweis');
+  await click(imp, '#wgCount button[data-n="12"]');
+  ok((await imp.$$('#wgGrid input')).length === 12 && !(await imp.$eval('#imp12Warn', e => e.hidden)) && /no quantum-safe/.test(await text(imp, '#imp12Warn')), 'Import: 12 Wörter → Hinweis „kein quantensicheres Konto“');
+  await click(imp, '#wgCount button[data-n="24"]');
+  ok(await imp.$eval('#imp12Warn', e => e.hidden) && (await imp.$$('#wgGrid input')).length === 24, 'Import: zurück auf 24 → Hinweis weg');
   const test24 = SG.generate({ words: 24 }).mnemonic.split(' ');
   // Ein Wort, das nach 4 Buchstaben eindeutig ist und länger als 4 (z. B. nicht „lab“ – Anfang von „label“)
   const w4 = test24.find(w => w.length > 4 && SG.isValid && !test24.includes(w.slice(0, 4))) || 'abandon';

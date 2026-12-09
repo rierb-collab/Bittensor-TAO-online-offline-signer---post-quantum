@@ -294,9 +294,15 @@ function viewImport() {
   html(`${onlineWarn()}<div class="card" id="impCard"><h3>⌨️ Enter existing seed</h3>
     <p class="small">12 or 24 words (BIP39, English), e.g. from btcli, Polkadot.js, Talisman or your wallet. After the first letters the word is completed; suggestions to tap appear below the fields.</p>
     <div id="impGrid"></div>
+    <p class="small amberT" id="imp12Warn" hidden>With 12 words there is only the classic account (sr25519), no quantum-safe one. The quantum-safe account needs 24 words.</p>
     <p class="error" id="impErr" hidden></p>
     <button type="button" class="btn" id="impGo">Continue</button></div><div id="genOut"></div>`);
-  const g = wordGrid($('#impGrid'), [24, 12], { onChange: () => err($('#impErr'), null) });
+  const g = wordGrid($('#impGrid'), [24, 12], {
+    onChange: () => {
+      err($('#impErr'), null);
+      const w = $('#imp12Warn'); if (w) w.hidden = $$('#impGrid #wgGrid input').length !== 12;
+    },
+  });
   on('#impGo', 'click', () => {
     const l = g.words();
     if (!l) return err($('#impErr'), new Error('Please fill all fields with valid words.'));
