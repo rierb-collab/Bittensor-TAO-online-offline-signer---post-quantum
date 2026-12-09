@@ -22,6 +22,8 @@ $files = @{}
 foreach ($f in Get-ChildItem -LiteralPath $root -File) { $files['/' + $f.Name] = $f.FullName }
 $files['/'] = Join-Path $root 'index.html'
 
+$job = $null
+try {
 & $Adb start-server | Out-Null
 $devices = (& $Adb devices) -match "`tdevice$"
 if (-not $devices) { throw "Kein Handy gefunden. USB-Debugging an? Abfrage am Handy erlaubt?" }
@@ -53,8 +55,10 @@ Write-Host ""
 Write-Host "Bereit. Am Handy in Chrome oeffnen:  http://localhost:$Port" -ForegroundColor Green
 Write-Host "Dann Menue (drei Punkte) -> 'App installieren', App einmal oeffnen und laden lassen."
 Read-Host "Fertig? Enter druecken zum Aufraeumen"
-
-& $Adb reverse --remove-all | Out-Null
-& $Adb kill-server | Out-Null
-Stop-Job $job; Remove-Job $job -Force
+} finally {
+  # Auch bei Fehler oder Abbruch aufraeumen
+  & $Adb reverse --remove-all 2>$null | Out-Null
+  & $Adb kill-server 2>$null | Out-Null
+  if ($job) { Stop-Job $job; Remove-Job $job -Force }
+}
 Write-Host "Aufgeraeumt. Bitte am Handy USB-Debugging ausschalten und die Autorisierungen widerrufen." -ForegroundColor Yellow
