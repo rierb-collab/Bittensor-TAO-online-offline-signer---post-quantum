@@ -41,7 +41,7 @@ function viewHome() {
     ${list.map(a => `<div class="card acct" data-id="${esc(a.id)}"><h3>${esc(a.name)} <small class="muted">${kindName(a)}</small></h3>
       ${addrHtml(a.address)}<p class="big" id="bal-${esc(a.id)}">… TAO</p><p class="small muted" id="bal2-${esc(a.id)}"></p>
       <div class="grid3"><a class="btn sec" href="#/recv/${esc(a.id)}">📥 Receive</a><a class="btn" href="#/send/${esc(a.id)}">📤 Send</a><button type="button" class="btn sec del" data-id="${esc(a.id)}">🗑 Remove</button></div></div>`).join('')}
-    <p class="small muted center">Version ${esc(VERSION)} · <a href="https://taostats.io" target="_blank" rel="noopener">taostats.io</a></p>`);
+    <p class="small muted center">Version ${esc(VERSION)}</p>`);
   $$('.del').forEach(b => on(b, 'click', () => {
     const a = byId(b.dataset.id);
     if (!confirm(`Remove account "${a.name}" from this program? (The funds stay on chain, only the display goes away. Add it again via the account QR.)`)) return;
