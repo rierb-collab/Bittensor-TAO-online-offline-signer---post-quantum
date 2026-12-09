@@ -88,6 +88,14 @@ try {
   await n.evaluate(() => { location.hash = '#/meta'; });
   await n.waitForFunction(() => /version on the network: \d+/.test(document.querySelector('#metaVer')?.textContent || ''), { timeout: 60000 });
   ok(true, 'Online: Metadaten-Seite – ' + await text(n, '#metaVer'));
+  ok(/^https:\/\/polkadot\.js\.org\/apps\/\?rpc=wss%3A%2F%2F.*opentensor\.ai/.test(await n.$eval('#metaCheckLink', a => a.href)) && /opentensor\.ai/.test(await text(n, '#metaSrc')), 'Online: Quelle (Knoten) und Prüf-Link angezeigt');
+  await (await n.createCDPSession()).send('Browser.setDownloadBehavior', { behavior: 'allow', downloadPath: resolve('test/.dl') }).catch(() => {});
+  await click(n, '#metaDl');
+  await n.waitForSelector('#metaDigest', { timeout: 90000 });
+  const onlineDigest = await text(n, '#metaDigest');
+  await o.evaluate(() => { location.hash = '#/meta'; });
+  await o.waitForSelector('#metaList code.digest');
+  ok(onlineDigest === await o.$eval('#metaList code.digest', e => e.textContent), 'Metadaten-Prüfsumme online = offline (' + onlineDigest.slice(0, 12) + '…)');
 
   // ---------- Signieren (Payload wie vom Online-Programm gebaut) ----------
   const api = await T.getApi();
@@ -132,8 +140,10 @@ try {
   await imp.waitForSelector('#w23');
   ok((await imp.$$('#wgGrid input')).length === 24, 'Import: 24 einzelne Wortfelder');
   const test24 = SG.generate({ words: 24 }).mnemonic.split(' ');
-  await imp.focus('#w0'); await imp.keyboard.type(test24[0].slice(0, 4));
-  ok(await imp.$eval('#w0', e => e.value) === test24[0], `Import: „${test24[0].slice(0, 4)}“ → „${test24[0]}“ ergänzt`);
+  // Ein Wort, das nach 4 Buchstaben eindeutig ist und länger als 4 (z. B. nicht „lab“ – Anfang von „label“)
+  const w4 = test24.find(w => w.length > 4 && SG.isValid && !test24.includes(w.slice(0, 4))) || 'abandon';
+  await imp.focus('#w0'); await imp.keyboard.type(w4.slice(0, 4));
+  ok(await imp.$eval('#w0', e => e.value) === w4, `Import: „${w4.slice(0, 4)}“ → „${w4}“ ergänzt`);
   ok(await imp.evaluate(() => document.activeElement.id) === 'w1', 'Import: springt ins nächste Feld');
   // Ganzes Wort zu Ende getippt (+ Leerzeichen): Rest landet nicht im nächsten Feld
   await imp.$eval('#w1', e => e.focus()); await imp.keyboard.type('abandon ability ');

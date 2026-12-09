@@ -200,15 +200,29 @@ function viewMeta() {
   title('Metadata');
   html(`${nav('/meta')}<div class="card" id="metaCard"><h3>📄 Metadata for the offline signer</h3>
     <p class="small">After a Bittensor update the offline signer does not know the new version yet and says so when scanning. Then download the file of the current version here, copy it to the offline device via USB stick and load it there under <b>📄 Version</b>.</p>
-    <p class="small muted" id="metaVer">Querying current version …</p><p class="error" id="metaErr" hidden></p>
-    <button type="button" class="btn" id="metaDl">Download metadata file</button></div>`);
-  T.getApi().then(api => { $('#metaVer').textContent = `Current Bittensor version on the network: ${api.runtimeVersion.specVersion.toNumber()}`; }, e => { $('#metaVer').textContent = e.message; });
+    <p class="small muted" id="metaVer">Querying current version …</p>
+    <div class="small" id="metaSrc"></div><p class="error" id="metaErr" hidden></p>
+    <button type="button" class="btn" id="metaDl">Download metadata file</button><div class="small" id="metaDone"></div></div>`);
+  const srcHtml = api => {
+    const url = api._url || T.RPCS[0];
+    const check = `https://polkadot.js.org/apps/?rpc=${encodeURIComponent(url)}#/explorer`;
+    return `<p><b>Source:</b> downloaded directly from the Bittensor network node <code>${esc(url)}</code> (official Opentensor Finney endpoint), runtime metadata v15. Nothing is changed in between.</p>
+      <p>Check this node and its version yourself: <a href="${esc(check)}" target="_blank" rel="noopener" id="metaCheckLink">polkadot.js.org/apps connected to ${esc(url.replace('wss://', '').split(':')[0])}</a> (shows the runtime version at the top left).</p>`;
+  };
+  T.getApi().then(api => { $('#metaVer').textContent = `Current Bittensor version on the network: ${api.runtimeVersion.specVersion.toNumber()}`; $('#metaSrc').innerHTML = srcHtml(api); }, e => { $('#metaVer').textContent = e.message; });
   on('#metaDl', 'click', e => busy(e.target, async () => {
     err($('#metaErr'), null);
     try {
       const api = await T.getApi(); const opt = await api.call.metadata.metadataAtVersion(15);
       if (opt.isNone) throw new Error('The node does not deliver metadata.');
-      download(`bittensor-metadata-${api.runtimeVersion.specVersion.toNumber()}.bin`, opt.unwrap().toU8a(true));
+      const bytes = opt.unwrap().toU8a(true), spec = api.runtimeVersion.specVersion.toNumber();
+      const sha = Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', bytes)), x => x.toString(16).padStart(2, '0')).join('');
+      const digest = (await TX.chainMetadata(api)).digest;
+      const name = `bittensor-metadata-${spec}.bin`;
+      download(name, bytes);
+      $('#metaDone').innerHTML = `<p class="okT">✓ ${esc(name)} (${(bytes.length / 1024).toFixed(0)} KB) downloaded from <code>${esc(api._url || '')}</code></p>
+        <div class="kv"><span>Metadata checksum (also shown by the offline signer under 📄 Version)</span><code id="metaDigest">${esc(digest)}</code></div>
+        <div class="kv"><span>SHA-256 of the file</span><code id="metaSha">${sha}</code></div>`;
     } catch (ex) { err($('#metaErr'), ex); }
   }));
 }

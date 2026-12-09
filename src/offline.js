@@ -445,15 +445,22 @@ async function viewMeta() {
   title('Bittensor version');
   html(`${nav('/meta')}<div class="card" id="metaCard"><h3>📄 Bittensor version (metadata)</h3>
     <p class="small">To show a transaction safely in plain text, this device needs the metadata of the Bittensor version (runtime) it was built for. After a Bittensor update: in the online program "Download metadata file", copy it here via USB stick and load it below.</p>
+    <p class="small muted">The checksum is the same value the online program shows when downloading the file – compare them.</p>
     <ul id="metaList" class="small"></ul>
     <label for="metaFile">Load metadata file (bittensor-metadata-….bin)</label><input type="file" id="metaFile" accept=".bin,application/octet-stream">
     <p class="error" id="metaErr" hidden></p><p class="okT small" id="metaOk" hidden></p></div>`);
-  const list = async () => { $('#metaList').innerHTML = (await SM.metas()).map(m => `<li>Version <b>${m.specVersion}</b> · ${esc(m.source)} · ${(m.size / 1024).toFixed(0)} KB</li>`).join('') || '<li>none</li>'; };
+  const list = async () => { $('#metaList').innerHTML = (await SM.metas()).map(m => `<li>Version <b>${m.specVersion}</b> · ${esc(m.source)} · ${(m.size / 1024).toFixed(0)} KB<br><span class="muted">Checksum</span> <code class="digest">${esc(m.digest)}</code></li>`).join('') || '<li>none</li>'; };
   await list();
   on('#metaFile', 'change', async e => {
     err($('#metaErr'), null); $('#metaOk').hidden = true;
     const f = e.target.files[0]; if (!f) return;
-    try { const m = await SM.addMetaFile(new Uint8Array(await f.arrayBuffer())); $('#metaOk').textContent = `✓ Version ${m.specVersion} loaded.`; $('#metaOk').hidden = false; await list(); }
+    try {
+      const bytes = new Uint8Array(await f.arrayBuffer());
+      const m = await SM.addMetaFile(bytes);
+      const sha = toHex(new Uint8Array(await crypto.subtle.digest('SHA-256', bytes)));
+      $('#metaOk').innerHTML = `✓ Version ${m.specVersion} loaded.<br><span class="muted">Checksum</span> <code>${esc(m.digest)}</code><br><span class="muted">SHA-256 of the file</span> <code id="metaSha">${sha}</code><br><span class="muted">Compare with the values the online program showed when downloading.</span>`;
+      $('#metaOk').hidden = false; await list();
+    }
     catch (ex) { err($('#metaErr'), ex); }
     e.target.value = '';
   });
