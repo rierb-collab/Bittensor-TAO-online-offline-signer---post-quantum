@@ -1,6 +1,6 @@
 // Service Worker der Offline-App: legt alle Dateien beim Installieren ab und liefert sie danach
 // nur noch aus dem Speicher. Er lädt nie etwas aus dem Internet nach.
-const CACHE = 'taosigner-app-0.4.0';
+const CACHE = 'taosigner-app-0.4.1';
 const FILES = ['./', './index.html', './manifest.webmanifest', './icon-192.png', './icon-512.png'];
 
 self.addEventListener('install', e => {
