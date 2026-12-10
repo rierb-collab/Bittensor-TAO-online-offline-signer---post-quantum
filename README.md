@@ -1,65 +1,70 @@
-# TAO-Signierer
+# TAO-Signer
 
-Air-Gap-Signierer für **Bittensor (TAO)**, bestehend aus zwei Programmen:
+Air-gapped signer for **Bittensor (TAO)**, made of two programs:
 
-| Programm | Gerät | Was es tut |
+| Program | Device | What it does |
 |---|---|---|
-| `tao-signer-offline.html` | altes Handy/Tablet, **nie online** | Seed erzeugen oder eingeben, PIN-verschlüsselt speichern, Konto-QR zeigen, Überweisungen per Kamera lesen, im Klartext anzeigen und signieren |
-| `tao-signer-online.html` | Handy/PC mit Internet | Konten per QR hinzufügen, Guthaben, Empfangen, Überweisung vorbereiten, Signatur per Kamera lesen, von der Chain prüfen lassen, senden |
+| `tao-signer-offline.html` | old phone / tablet / laptop that **never goes online** | create or import a seed, store it encrypted, show the account QR, read transfers with the camera, show them in plain text and sign them |
+| `tao-signer-online.html` | phone / PC with internet | add accounts by QR, balance, receive, prepare a transfer, read the signature with the camera, let the chain check it, send |
 
-Die Oberfläche beider Programme ist englisch. Zwischen beiden Geräten gibt es **nur QR-Codes** – kein Kabel, kein Bluetooth, kein WLAN. Der Seed verlässt das Offline-Gerät nie.
+The two devices exchange **QR codes only**: no cable, no Bluetooth, no Wi-Fi. The seed never leaves the offline device.
 
-Unterstützt:
-- **Klassische Konten** (sr25519) – gleiche Adresse wie btcli / Polkadot.js mit denselben Wörtern (ohne Ableitungspfad).
-- **Quantensichere Konten** (ML-DSA-65, Bittensor-Standard Profil 5) – braucht 24 Wörter.
-- **Nur Überweisungen** (`balances.transferKeepAlive`, `balances.transferAllowDeath`). Alles andere (Staking, Batch, …) lehnt der Offline-Signierer ab.
+Supported:
+- **Classic accounts** (sr25519): same address as btcli / Polkadot.js for the same words (no derivation path).
+- **Quantum-safe accounts** (ML-DSA-65, Bittensor profile 5): needs 24 words.
+- **Transfers only** (`balances.transferKeepAlive`, `balances.transferAllowDeath`). The offline signer refuses everything else (staking, batch, …).
 
-## Sicherheitsmodell
+## Security model
 
-- **Offline-Datei kann nicht ins Netz:** Die Content-Security-Policy der Datei verbietet jede Verbindung (`connect-src 'none'`). Alles ist eingebettet (Code, QR-Leser, Bittensor-Metadaten); es wird nichts nachgeladen.
-- **Seed verschlüsselt gespeichert:** PBKDF2-SHA256 mit 600.000 Runden + AES-256-GCM. Die PIN ist optional; ohne PIN kann jeder signieren, der das Gerät in der Hand hat. PIN lässt sich später setzen oder entfernen.
-- **Was angezeigt wird, wird signiert:** Der Offline-Signierer entschlüsselt die Transaktion selbst mit den Bittensor-Metadaten und signiert nur, wenn die Transaktion genau diese Metadaten-Prüfsumme mitsigniert (`CheckMetadataHash`, RFC-0078) und der mitgelieferte Metadaten-Beweis stimmt. Eine manipulierte Anzeige ergäbe eine ungültige Transaktion.
-- **Online-Programm kennt keine Geheimnisse:** nur Adressen. Vor dem Senden prüft es die Signatur gegen genau die vorbereitete Überweisung und lässt die Chain die fertige Transaktion prüfen (`validate_transaction`), ohne sie zu senden. Gesendet wird erst nach „Jetzt senden“.
+- **The offline file cannot reach the network.** Its Content-Security-Policy forbids every connection (`connect-src 'none'`). Everything is embedded (code, QR reader, Bittensor metadata); nothing is loaded later.
+- **The seed is stored encrypted:** PBKDF2-SHA256 with 600,000 rounds + AES-256-GCM. The PIN is optional; without a PIN anyone holding the device can sign. A PIN can be set or removed later.
+- **What you see is what you sign.** The offline signer decodes the transaction itself with the Bittensor metadata and only signs if the transaction commits to exactly that metadata (`CheckMetadataHash`, RFC-0078) and the supplied metadata proof is valid. A manipulated display would produce an invalid transaction.
+- **The online program holds no secrets**, only addresses. Before sending it checks the signature against exactly the prepared transfer and lets the chain validate the finished transaction (`validate_transaction`) without submitting it. It only sends after you press "Send now".
 
-## Benutzung
+## Usage
 
-1. `tao-signer-offline.html` per USB-Stick aufs Offline-Gerät kopieren (Flugmodus, WLAN/Bluetooth aus, keine SIM) und im Browser öffnen.
-2. Seed einrichten:
-   - **Neu erzeugen** – Zufall vom Gerät, optional gemischt mit eigenen Würfel- oder Münzwürfen, oder nur aus Würfeln (nachprüfbar). Wörter auf Papier notieren, danach fragt das Programm 3 Wörter ab (lässt sich nach Warnhinweis überspringen).
-   - **Eigene Wörter + letztes Wort** – 23 (bzw. 11) selbst gewählte Wörter eingeben, das Programm berechnet die gültigen letzten Wörter.
-   - **Vorhandenen Seed eingeben** – 12 oder 24 Wörter, ein Feld pro Wort. Nach den ersten Buchstaben wird das Wort ergänzt, Vorschläge zum Antippen; eingefügte Wörter werden auf die Felder verteilt.
-   - Optional eine Passphrase (zweimal eingeben) und optional eine PIN.
-   - Bei 24 Wörtern entstehen direkt beide Konten: **quantensicher** (ML-DSA-65) und klassisch (sr25519).
-3. Offline: **👤 Konten** zeigt den Konto-QR. Online: **➕ Konto** und den QR scannen.
-4. Senden: Online **📤 Senden** → Empfänger und Betrag → QR erscheint. Offline **🔏 Signieren** → QR scannen → Empfänger und Betrag vergleichen → ggf. PIN → Signatur-QR. Online „Signatur scannen“ → Prüfung → **Jetzt senden**.
+1. Copy `tao-signer-offline.html` to the offline device with a USB stick (airplane mode, Wi-Fi/Bluetooth off, no SIM) and open it in the browser. See *Camera* below.
+2. Set up the seed:
+   - **Create new**: randomness from the device, optionally mixed with your own dice or coin throws, or dice only (verifiable). Write the words on paper; then the program asks for 3 of them (can be skipped after a warning).
+   - **Own words + last word**: enter 23 (or 11) words of your choice; the program computes the valid last words.
+   - **Enter existing seed**: 12 or 24 words, one field per word, with suggestions and auto-complete. Pasted words are spread over the fields.
+   - Optional passphrase (entered twice) and optional PIN.
+   - With 24 words you get both accounts at once: **quantum-safe** (ML-DSA-65) and classic (sr25519).
+3. Offline: **👤 Accounts** shows the account QR. Online: **➕ Account**, scan that QR.
+4. Send: online **📤 Send** → recipient and amount → a QR appears. Offline **🔏 Sign** → scan it → compare recipient and amount → PIN if set → signature QR. Online "Scan signature" → check → **Send now**.
 
-### Nach einem Bittensor-Update
+Test with a small amount first.
 
-Meldet der Offline-Signierer „gehört zur Bittensor-Version …“, im Online-Programm unter **📄 Metadaten** die Datei herunterladen, per USB-Stick aufs Offline-Gerät kopieren und dort unter **📄 Version** laden.
+### Camera
 
-## Dateien prüfen
+- **PC / laptop (Chrome, Edge):** the HTML file opened by double-click gets camera access. Simplest offline device.
+- **Android:** Chrome does not give a locally opened HTML file access to the camera. Install the offline signer as an app once from `http://localhost` over a USB cable instead (the phone stays offline): `node build.mjs`, then run `install-app-usb.ps1` (Windows, needs `adb`). The installed app works without server and without internet.
+- Without a camera, every QR step also has a text fallback.
 
-`dist/SHA256SUMS.txt` enthält die Prüfsummen. Unter Windows:
+### After a Bittensor runtime update
+
+If the offline signer says the transaction belongs to a newer Bittensor version, download the metadata file in the online program under **📄 Metadata**, copy it to the offline device and load it under **📄 Version**. Both programs show the metadata checksum so you can compare them.
+
+## Verify the files
+
+`SHA256SUMS.txt` contains the checksums. On Windows:
 
 ```powershell
 Get-FileHash .\tao-signer-offline.html -Algorithm SHA256
 ```
 
-## Selbst bauen
+On Linux/macOS: `sha256sum -c SHA256SUMS.txt`
 
-```powershell
-npm ci
+## Build it yourself
+
+```sh
+npm install
 npm run build
 ```
 
-Ergebnis in `dist/`. Tests: `node test/mainnet-check.mjs` (Trockenlauf gegen Mainnet, sendet nichts) und `node test/e2e.mjs` (Oberfläche in Chrome).
+Output in `dist/`. Tests: `node test/mainnet-check.mjs` (dry run against mainnet, sends nothing), `node test/e2e.mjs` and `node test/app-check.mjs` (UI in Chrome; set `CHROME` to your Chrome path if needed).
 
-## Herkunft
+## Limits
 
-Die Kern-Module (`src/lib/`) stammen aus der Krypto-Wallet desselben Autors und sind dort gegen Ledger, Polkadot Vault und Mainnet getestet. Konto-Formate und Signaturen sind mit ihr kompatibel: Ein Konto aus diesem Signierer lässt sich auch dort verwenden und umgekehrt.
-
-## Grenzen
-
-- Keine Garantie. Erst mit kleinen Beträgen testen.
-- Der Browser des Offline-Geräts muss Kamera-Zugriff für lokale Dateien erlauben (Chrome/Android: ja). Alternativ Text kopieren.
-- Geplant: Android-App (APK) für den Offline-Teil.
+- No warranty, see [LICENSE](LICENSE). Use at your own risk and test with small amounts first.
+- A browser is a weaker environment than a dedicated hardware signer. Keep the offline device offline for good.

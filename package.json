@@ -1,14 +1,14 @@
 {
   "name": "tao-signer",
   "version": "0.4.0",
-  "description": "Bittensor (TAO) Air-Gap-Signierer: Offline-Signierer + Online-Programm, klassisch (sr25519) und quantensicher (ML-DSA-65)",
+  "description": "Air-gapped signer for Bittensor (TAO): offline signer + online program, classic (sr25519) and quantum-safe (ML-DSA-65)",
   "private": true,
   "license": "MIT",
   "type": "module",
   "scripts": {
     "build": "node build.mjs",
-    "test": "node test/unit.test.mjs",
-    "e2e": "node test/e2e.mjs"
+    "e2e": "node test/e2e.mjs",
+    "test": "node test/app-check.mjs && node test/e2e.mjs"
   },
   "dependencies": {
     "@noble/curves": "^1.9.7",

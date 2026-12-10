@@ -38,7 +38,7 @@ for (const [kind, connect] of [['offline', "'none'"], ['online', RPCS.join(' ')]
   console.log(out, (html.length / 1024 / 1024).toFixed(2), 'MB', sum);
 }
 // App-Variante des Offline-Signierers (dist/app/): gleiche Seite plus Manifest und Service Worker.
-// Wird einmal per USB von http://localhost installiert (siehe handy-installieren.ps1) – nur dort
+// Wird einmal per USB von http://localhost installiert (siehe install-app-usb.ps1) – nur dort
 // bekommt Chrome auf Android Zugriff auf die Kamera. Danach läuft sie ohne Server und ohne Internet.
 {
   const js = await bundle('src/offline-entry.js');
