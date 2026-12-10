@@ -9,6 +9,12 @@ Air-gapped signer for **Bittensor (TAO)**, made of two programs:
 
 The two devices exchange **QR codes only**: no cable, no Bluetooth, no Wi-Fi. The seed never leaves the offline device.
 
+## Getting started: three ways to set up the offline device
+
+- **PC or laptop:** download `tao-signer-offline.html` from the [latest release](https://github.com/rierb-collab/Bittensor-TAO-online-offline-signer---post-quantum/releases/latest), copy it to the offline computer and open it. The camera works right away.
+- **Android phone, install from the web:** on a phone that is still online, open **https://rierb-collab.github.io/Bittensor-TAO-online-offline-signer---post-quantum/** in Chrome → menu ⋮ → **Install app**, open the app once, then take the phone offline for good. Do this *before* creating or entering any seed. If you ever want to bring the phone back online, **uninstall the app first** as a precaution.
+- **Android phone, never online:** install the app over a USB cable from your PC with `install-app-usb.ps1`. More effort, but the phone never has to go online.
+
 Supported:
 - **Classic accounts** (sr25519): same address as btcli / Polkadot.js for the same words (no derivation path).
 - **Quantum-safe accounts** (ML-DSA-65, Bittensor profile 5): needs 24 words.
