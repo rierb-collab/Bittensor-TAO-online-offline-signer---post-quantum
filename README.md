@@ -38,7 +38,9 @@ Test with a small amount first.
 ### Camera
 
 - **PC / laptop (Chrome, Edge):** the HTML file opened by double-click gets camera access. Simplest offline device.
-- **Android:** Chrome does not give a locally opened HTML file access to the camera. Install the offline signer as an app once from `http://localhost` over a USB cable instead (the phone stays offline): `node build.mjs`, then run `install-app-usb.ps1` (Windows, needs `adb`). The installed app works without server and without internet.
+- **Android:** Chrome does not give a locally opened HTML file access to the camera. Install the offline signer as an app instead, one of two ways:
+  - **From the web (easiest):** on a freshly reset phone, *before* creating or entering any seed, open **https://rierb-collab.github.io/Bittensor-TAO-online-offline-signer---post-quantum/** in Chrome → menu ⋮ → **Install app**. Open the app once, then switch the phone offline for good (airplane mode, Wi-Fi off). The app keeps working offline and never updates itself while the phone stays offline.
+  - **Without ever going online:** over a USB cable from your PC: `node build.mjs`, then run `install-app-usb.ps1` (Windows, needs `adb`).
 - Without a camera, every QR step also has a text fallback.
 
 ### After a Bittensor runtime update
