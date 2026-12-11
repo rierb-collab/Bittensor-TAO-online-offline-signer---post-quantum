@@ -85,6 +85,7 @@ try {
   await click(n, '#prep');
   await n.waitForFunction(() => !document.querySelector('#err').hidden, { timeout: 60000 });
   ok(/Not enough TAO/.test(await text(n, '#err')), 'Online: Senden ohne Guthaben wird vorher gestoppt');
+  ok(!(await n.$('#allowDeath')), 'Online: kein Häkchen „Konto leeren“ (immer transferKeepAlive)');
   await n.evaluate(() => { location.hash = '#/meta'; });
   await n.waitForFunction(() => /version on the network: \d+/.test(document.querySelector('#metaVer')?.textContent || ''), { timeout: 60000 });
   ok(true, 'Online: Metadaten-Seite – ' + await text(n, '#metaVer'));

@@ -118,7 +118,6 @@ function viewSend(a) {
     <label for="to">Recipient (Bittensor address, starts with 5)</label><input id="to" ${NOAUTO}><p class="small errT" id="toHint"></p>
     <label for="amt">Amount in TAO</label><input id="amt" inputmode="decimal" ${NOAUTO} placeholder="e.g. 0.5">
     <p class="small muted" id="balInfo">Loading balance …</p>
-    <label class="chk"><input type="checkbox" id="allowDeath"> Account may be emptied (otherwise the minimum balance stays)</label>
     <p class="error" id="err" hidden></p>
     <button type="button" class="btn" id="prep">Check and show QR for the offline signer</button></div>
     <div id="step2"></div>`);
@@ -136,13 +135,13 @@ function viewSend(a) {
       await cryptoWaitReady();
       const api = await T.getApi();
       if (api.genesisHash.toHex() !== PV.FINNEY_GENESIS) throw new Error('Unexpected network – aborted.');
-      const keepAlive = !$('#allowDeath').checked;
-      const mk = () => (keepAlive ? api.tx.balances.transferKeepAlive(to, amountRao) : api.tx.balances.transferAllowDeath(to, amountRao));
+      // Immer transferKeepAlive: das Konto bleibt bestehen (Bittensor-Mindestguthaben, 500 Rao).
+      const mk = () => api.tx.balances.transferKeepAlive(to, amountRao);
       const fee = a.kind === 'pq' ? await pqFee(api, mk()) : (await mk().paymentInfo(a.address)).partialFee.toBigInt();
       const b = bal || await T.getBalance(a.address);
       const avail = b.free - b.frozen;
       if (amountRao + fee > avail) throw new Error(`Not enough TAO: amount ${T.fmtTao(amountRao)} + fee ${T.fmtTao(fee)} > available ${T.fmtTao(avail)}.`);
-      if (keepAlive && avail - amountRao - fee < b.ed) throw new Error(`Less than ${T.fmtTao(b.ed)} TAO (minimum balance) would remain. Lower the amount or tick "Account may be emptied".`);
+      if (avail - amountRao - fee < b.ed) { const max = avail - fee - b.ed; throw new Error(`Bittensor requires ${T.fmtTao(b.ed)} TAO to stay on the account.${max > 0n ? ` You can send at most ${T.fmtTao(max)} TAO.` : ''}`); }
       $('#sendCard').hidden = true;
       await round(api, a, { to, amountRao, fee, tx: mk() });
     } catch (ex) { err($('#err'), ex); }

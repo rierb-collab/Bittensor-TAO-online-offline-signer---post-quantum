@@ -18,7 +18,7 @@ The two devices exchange **QR codes only**: no cable, no Bluetooth, no Wi-Fi. Th
 Supported:
 - **Classic accounts** (sr25519): same address as btcli / Polkadot.js for the same words (no derivation path).
 - **Quantum-safe accounts** (ML-DSA-65, Bittensor profile 5): needs 24 words.
-- **Transfers only** (`balances.transferKeepAlive`, `balances.transferAllowDeath`). The offline signer refuses everything else (staking, batch, …).
+- **Transfers only.** The online program sends `balances.transferKeepAlive` (the account always keeps Bittensor's tiny minimum balance of 0.0000005 TAO). The offline signer also accepts `balances.transferAllowDeath` from other tools and refuses everything else (staking, batch, …).
 
 ## Security model
 
