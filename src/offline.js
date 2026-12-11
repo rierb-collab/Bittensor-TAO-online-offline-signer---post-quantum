@@ -7,7 +7,6 @@ import * as SG from './lib/seedgen.js';
 import * as MN from './lib/mnemonic.js';
 import * as PQ from './lib/pqtao.js';
 import * as SGN from './lib/signer-tao.js';
-import * as SM from './lib/signermeta.js';
 import { encrypt, decrypt } from './lib/vault.js';
 import { pairFrom } from './lib/tao.js';
 
@@ -52,12 +51,11 @@ function route() {
   if (h === '/lastword') return viewLastWord();
   if (h === '/import') return viewImport();
   if (h === '/accounts') return viewAccounts();
-  if (h === '/meta') return viewMeta();
   if (h === '/settings') return viewSettings();
   return viewSign();
 }
 function nav(active) {
-  return `<nav class="tabs" id="tabs">${[['/', '🔏 Sign'], ['/accounts', '👤 Accounts'], ['/meta', '📄 Version'], ['/settings', '⚙️ Device']]
+  return `<nav class="tabs" id="tabs">${[['/', '🔏 Sign'], ['/accounts', '👤 Accounts'], ['/settings', '⚙️ Device']]
     .map(([h, t]) => `<a href="#${h}" class="${h === active ? 'on' : ''}">${t}</a>`).join('')}</nav>`;
 }
 function onlineWarn() {
@@ -400,12 +398,12 @@ function viewSign() {
     review.innerHTML = '';
     scanPanel($('#sgScan'), res => { onScanned(res).catch(ex => {
       startScan();
-      review.innerHTML = `<p class="error" id="sgScanErr">${esc(ex.message || ex)}</p>${ex.code === 'NEED_META' ? '<p class="small" id="sgNeedMeta">👉 Load the matching metadata file under <a href="#/meta">📄 Version</a> (from the online program via USB stick).</p>' : ''}`;
+      review.innerHTML = `<p class="error" id="sgScanErr">${esc(ex.message || ex)}</p>`;
     }); }, { collector: txCollector, startLabel: '📷 Scan transaction QR', what: 'Transaction', hint: 'Hold the QR code from the online program in the frame …', placeholder: 'Transaction as hex (53…)' });
   };
   const onScanned = async bytes => {
     $('#sgScan').innerHTML = '';
-    const p = SGN.assertTransfer(SGN.parseTaoPayload(bytes, await SM.metas()));
+    const p = SGN.assertTransfer(SGN.parseTaoPayload(bytes));
     const pq = p.crypto === 'mldsa65';
     const mine = pq ? st.pq && p.address === st.pq.address : p.address === st.sr;
     const to = p.lines.find(l => l.label === 'dest')?.value, amt = p.lines.find(l => l.label === 'value')?.value;
@@ -415,7 +413,7 @@ function viewSign() {
       ${kv('Amount', `<b class="big" id="sgAmt">${esc(amt)}</b>`, 'total')}
       ${kv('From', addrHtml(p.address))}
       ${pq ? '<p class="small okT" id="sgPq">🛡️ Quantum-safe account (ML-DSA-65) – the signature goes back as an animated QR code.</p>' : ''}
-      <p class="small muted">Bittensor (Finney) · version ${p.specVersion} · nonce ${p.nonce}${p.tip ? ` · tip ${SGN.fmtTao(p.tip)} TAO` : ''} · ${p.mortal ? `valid for about ${p.eraPeriod} blocks` : 'no expiry'} · metadata checksum OK${p.kind === 6 ? ', proof OK' : ''}. The network fee comes on top (shown by the online program).</p>
+      <p class="small muted">Bittensor (Finney) · version ${p.specVersion} · nonce ${p.nonce}${p.tip ? ` · tip ${SGN.fmtTao(p.tip)} TAO` : ''} · ${p.mortal ? `valid for about ${p.eraPeriod} blocks` : 'no expiry'} · read with the metadata proof sent along (checksum <code>${esc(p.digest.slice(0, 12))}…</code> is signed – if anything were altered, the network rejects the transaction). The network fee comes on top (shown by the online program).</p>
       ${mine ? '' : '<p class="error" id="sgNotMine">This transaction belongs to a different account than this seed – it cannot be signed here.</p>'}
       <p class="small"><b>Compare recipient (start and end) and amount with the online device.</b> If anything differs: do not sign.</p>
       ${mine ? (hasPin(st) ? pinField() : '') + '<p class="error" id="sgErr" hidden></p><button type="button" class="btn red" id="sgSign">Sign</button>' : ''}${again}</div>`;
@@ -444,32 +442,6 @@ function viewSign() {
     on('#sgAgain', 'click', startScan);
   };
   startScan();
-}
-
-// ---------- Metadata ----------
-async function viewMeta() {
-  title('Bittensor version');
-  html(`${nav('/meta')}<div class="card" id="metaCard"><h3>📄 Bittensor version (metadata)</h3>
-    <p class="small">To show a transaction safely in plain text, this device needs the metadata of the Bittensor version (runtime) it was built for. After a Bittensor update: in the online program "Download metadata file", copy it here via USB stick and load it below.</p>
-    <p class="small muted">The checksum is the same value the online program shows when downloading the file – compare them.</p>
-    <ul id="metaList" class="small"></ul>
-    <label for="metaFile">Load metadata file (bittensor-metadata-….bin)</label><input type="file" id="metaFile" accept=".bin,application/octet-stream">
-    <p class="error" id="metaErr" hidden></p><p class="okT small" id="metaOk" hidden></p></div>`);
-  const list = async () => { $('#metaList').innerHTML = (await SM.metas()).map(m => `<li>Version <b>${m.specVersion}</b> · ${esc(m.source)} · ${(m.size / 1024).toFixed(0)} KB<br><span class="muted">Checksum</span> <code class="digest">${esc(m.digest)}</code></li>`).join('') || '<li>none</li>'; };
-  await list();
-  on('#metaFile', 'change', async e => {
-    err($('#metaErr'), null); $('#metaOk').hidden = true;
-    const f = e.target.files[0]; if (!f) return;
-    try {
-      const bytes = new Uint8Array(await f.arrayBuffer());
-      const m = await SM.addMetaFile(bytes);
-      const sha = toHex(new Uint8Array(await crypto.subtle.digest('SHA-256', bytes)));
-      $('#metaOk').innerHTML = `✓ Version ${m.specVersion} loaded.<br><span class="muted">Checksum</span> <code>${esc(m.digest)}</code><br><span class="muted">SHA-256 of the file</span> <code id="metaSha">${sha}</code><br><span class="muted">Compare with the values the online program showed when downloading.</span>`;
-      $('#metaOk').hidden = false; await list();
-    }
-    catch (ex) { err($('#metaErr'), ex); }
-    e.target.value = '';
-  });
 }
 
 // ---------- Device ----------

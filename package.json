@@ -1,6 +1,6 @@
 {
   "name": "tao-signer",
-  "version": "0.4.2",
+  "version": "0.5.0",
   "description": "Air-gapped signer for Bittensor (TAO): offline signer + online program, classic (sr25519) and quantum-safe (ML-DSA-65)",
   "private": true,
   "license": "MIT",

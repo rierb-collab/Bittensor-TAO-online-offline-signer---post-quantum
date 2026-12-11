@@ -22,9 +22,9 @@ Supported:
 
 ## Security model
 
-- **The offline file cannot reach the network.** Its Content-Security-Policy forbids every connection (`connect-src 'none'`). Everything is embedded (code, QR reader, Bittensor metadata); nothing is loaded later.
+- **The offline file cannot reach the network.** Its Content-Security-Policy forbids every connection (`connect-src 'none'`). Everything is embedded (code, QR reader); nothing is loaded later.
 - **The seed is stored encrypted:** PBKDF2-SHA256 with 600,000 rounds + AES-256-GCM. The PIN is optional; without a PIN anyone holding the device can sign. A PIN can be set or removed later.
-- **What you see is what you sign.** The offline signer decodes the transaction itself with the Bittensor metadata and only signs if the transaction commits to exactly that metadata (`CheckMetadataHash`, RFC-0078) and the supplied metadata proof is valid. A manipulated display would produce an invalid transaction.
+- **What you see is what you sign – without metadata updates.** Each transaction QR carries a small metadata proof (RFC-0078, the same scheme Ledger devices use). The offline signer verifies the proof, computes the metadata checksum from it, decodes the transaction with only the types in the proof, and signs only if the transaction commits to exactly that checksum (`CheckMetadataHash`). The network compares the checksum with its real metadata and rejects the transaction on any mismatch – a forged proof or manipulated display cannot produce a valid transaction. That is why Bittensor runtime upgrades need no update on the offline device.
 - **The online program holds no secrets**, only addresses. Before sending it checks the signature against exactly the prepared transfer and lets the chain validate the finished transaction (`validate_transaction`) without submitting it. It only sends after you press "Send now".
 
 ## Usage
@@ -48,10 +48,6 @@ Test with a small amount first.
   - **From the web (easiest):** on a freshly reset phone, *before* creating or entering any seed, open **https://rierb-collab.github.io/Bittensor-TAO-online-offline-signer---post-quantum/** in Chrome → menu ⋮ → **Install app**. Open the app once, then switch the phone offline for good (airplane mode, Wi-Fi off). The app keeps working offline and never updates itself while the phone stays offline.
   - **Without ever going online:** over a USB cable from your PC: `node build.mjs`, then run `install-app-usb.ps1` (Windows, needs `adb`).
 - Without a camera, every QR step also has a text fallback.
-
-### After a Bittensor runtime update
-
-If the offline signer says the transaction belongs to a newer Bittensor version, download the metadata file in the online program under **📄 Metadata**, copy it to the offline device and load it under **📄 Version**. Both programs show the metadata checksum so you can compare them.
 
 ## Verify the files
 

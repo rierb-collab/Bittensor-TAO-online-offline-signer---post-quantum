@@ -2,6 +2,7 @@
 // Offline: Seed erzeugen → notieren → Kontrolle → PIN → Konto-QR; Überweisung (Hex eingefügt) prüfen und signieren.
 // Online: Konto per Text hinzufügen, Guthaben, Senden-Prüfung, Metadaten-Seite.
 import puppeteer from 'puppeteer-core';
+import { statSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
 import { resolve } from 'node:path';
 import { cryptoWaitReady } from '@polkadot/util-crypto';
@@ -86,17 +87,8 @@ try {
   await n.waitForFunction(() => !document.querySelector('#err').hidden, { timeout: 60000 });
   ok(/Not enough TAO/.test(await text(n, '#err')), 'Online: Senden ohne Guthaben wird vorher gestoppt');
   ok(!(await n.$('#allowDeath')), 'Online: kein Häkchen „Konto leeren“ (immer transferKeepAlive)');
-  await n.evaluate(() => { location.hash = '#/meta'; });
-  await n.waitForFunction(() => /version on the network: \d+/.test(document.querySelector('#metaVer')?.textContent || ''), { timeout: 60000 });
-  ok(true, 'Online: Metadaten-Seite – ' + await text(n, '#metaVer'));
-  ok(/^https:\/\/polkadot\.js\.org\/apps\/\?rpc=wss%3A%2F%2F.*opentensor\.ai/.test(await n.$eval('#metaCheckLink', a => a.href)) && /opentensor\.ai/.test(await text(n, '#metaSrc')), 'Online: Quelle (Knoten) und Prüf-Link angezeigt');
-  await (await n.createCDPSession()).send('Browser.setDownloadBehavior', { behavior: 'allow', downloadPath: resolve('test/.dl') }).catch(() => {});
-  await click(n, '#metaDl');
-  await n.waitForSelector('#metaDigest', { timeout: 90000 });
-  const onlineDigest = await text(n, '#metaDigest');
-  await o.evaluate(() => { location.hash = '#/meta'; });
-  await o.waitForSelector('#metaList code.digest');
-  ok(onlineDigest === await o.$eval('#metaList code.digest', e => e.textContent), 'Metadaten-Prüfsumme online = offline (' + onlineDigest.slice(0, 12) + '…)');
+  ok(!(await n.$('a[href="#/meta"]')) && !(await o.$('a[href="#/meta"]')), 'Keine Metadaten-Seiten mehr (Signierer liest nur den Beweis)');
+  ok(statSync('dist/tao-signer-offline.html').size < 2.6e6, `Offline-Datei ohne eingebaute Metadaten (${(statSync('dist/tao-signer-offline.html').size / 1e6).toFixed(2)} MB)`);
 
   // ---------- Signieren (Payload wie vom Online-Programm gebaut) ----------
   const api = await T.getApi();
