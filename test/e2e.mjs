@@ -112,9 +112,32 @@ try {
     const sig = await o.$eval('#sgOutText', e => e.value);
     ok(kind === 'sr' ? /^01[0-9a-f]{128}$/.test(sig) : /^pqsig:[0-9a-f]{10734}$/.test(sig), `Offline ${kind}: Signatur erzeugt`);
     if (kind === 'pq') ok(Number(await o.$eval('#sgPqQr', c => c.dataset.total)) > 1, 'Offline pq: Signatur als animierter QR');
+    // QR-Inspektor im Online-Programm
+    const inspect = async t => {
+      await n.evaluate(() => { location.hash = '#/'; }); await sleep(50);
+      await n.evaluate(() => { location.hash = '#/inspect'; });
+      await n.waitForSelector('#scanTextGo'); await n.$eval('#scanPasteBox', d => { d.open = true; });
+      await n.$eval('#scanText', (e, v) => { e.value = v; }, t); await click(n, '#scanTextGo');
+      await n.waitForSelector('#inspOut');
+      return { type: await text(n, '#inspType'), sum: await text(n, '#inspSum'), ok: await n.$eval('#inspOut', e => e.classList.contains('ok')), total: await text(n, '#inspTotal') };
+    };
+    const ins = await inspect(sig);
+    ok(ins.ok && (kind === 'sr' ? /classic/.test(ins.type) && /65 bytes/.test(ins.sum) : /quantum-safe/.test(ins.type) && /Total 5367 bytes/.test(ins.total)) && /Nothing else|nothing else/.test(ins.sum), `QR-Prüfung ${kind}: ${ins.type} – ${ins.sum.slice(0, 50)}…`);
+    if (kind === 'pq') {
+      const bad = sig.slice(0, 6 + 2 * 100) + (sig[206] === '0' ? '1' : '0') + sig.slice(207); // ein Bit im öffentlichen Schlüssel geändert
+      const ib = await inspect(bad);
+      ok(!ib.ok && /differs/.test(ib.sum), 'QR-Prüfung pq: manipulierter Schlüssel wird markiert');
+    }
     const hex = kind === 'sr' ? PV.attachVaultSignature(prep, from, sig).hex : PQT.attachPqSigner(prep, from, PQ.signerFrom(sig)).hex;
     const c = await PQT.validatePq(api, { hex });
     ok(!c.ok && c.reason === 'Payment', `${kind}: Signatur aus der Oberfläche von der Chain akzeptiert (Payment)`);
+  }
+  {
+    await n.evaluate(() => { location.hash = '#/'; }); await sleep(50); await n.evaluate(() => { location.hash = '#/inspect'; });
+    await n.waitForSelector('#scanTextGo'); await n.$eval('#scanPasteBox', d => { d.open = true; });
+    await n.$eval('#scanText', e => { e.value = 'abandon abandon abandon ability'; }); await click(n, '#scanTextGo');
+    await n.waitForSelector('#inspOut');
+    ok(!(await n.$eval('#inspOut', e => e.classList.contains('ok'))) && /Unknown/.test(await text(n, '#inspType')), 'QR-Prüfung: fremder Inhalt (z. B. Wörter) wird als unbekannt gewarnt');
   }
   await api.disconnect();
   await o.reload(); await o.waitForSelector('#sgCard');

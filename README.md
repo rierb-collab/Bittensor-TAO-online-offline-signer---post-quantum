@@ -49,6 +49,12 @@ Test with a small amount first.
   - **Without ever going online:** over a USB cable from your PC: `node build.mjs`, then run `install-app-usb.ps1` (Windows, needs `adb`).
 - Without a camera, every QR step also has a text fallback.
 
+### QR check (what leaves the offline device?)
+
+The online program has a **🔍 QR check** page. Scan any QR code from the offline signer and it lists every byte: a classic signature is exactly 65 bytes, a quantum-safe signature is the signature plus the account's public key (5,367 bytes, all fixed fields checked), an account QR holds only the address and network. Anything else is flagged. The seed words are never part of a QR code. It runs locally – no external website is involved.
+
+What it cannot do: prove that a signature itself hides nothing. A manipulated program could encode secret data in the random part of a signature (kleptography), and such a signature looks exactly like a normal one. The real protection is to run only the release files after comparing their SHA-256 checksum, never take the offline device online again, and set a PIN.
+
 ## Verify the files
 
 `SHA256SUMS.txt` contains the checksums. On Windows:

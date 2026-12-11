@@ -49,3 +49,4 @@ a{color:#58a6ff}
 .wcell input.okW{border-color:var(--ok)}.wcell input.badW{border-color:var(--red);background:#2a1212}
 .sugg{min-height:2.4rem;margin:.3rem 0;position:sticky;bottom:0;background:var(--card);padding:.3rem 0;z-index:2}
 header .sub{color:var(--mut);font-size:.85rem;margin-top:.15rem}
+.insp{width:100%;border-collapse:collapse;margin:.5em 0}.insp th,.insp td{text-align:left;vertical-align:top;padding:.3em .35em;border-bottom:1px solid var(--line,#ddd)}.insp td:nth-child(2){white-space:nowrap}.insp code{word-break:break-all}.insp tr.bad td{color:var(--amber)}

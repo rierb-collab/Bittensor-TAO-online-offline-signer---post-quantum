@@ -8,6 +8,7 @@ import * as PQ from './lib/pqtao.js';
 import * as PQT from './lib/pqtaotx.js';
 import * as TX from './lib/taotx.js';
 import { VaultFrames } from './lib/signer-tao.js';
+import { inspectCollector } from './lib/inspect.js';
 
 const VERSION = typeof __APP_VERSION__ !== 'undefined' ? __APP_VERSION__ : 'dev';
 const KEY = 'taosigner-online-v1';
@@ -23,11 +24,12 @@ function route() {
   const h = location.hash.replace(/^#/, '') || '/';
   const [, page, id] = h.split('/');
   if (page === 'add') return viewAdd();
+  if (page === 'inspect') return viewInspect();
   if (page === 'recv' && byId(id)) return viewRecv(byId(id));
   if (page === 'send' && byId(id)) return viewSend(byId(id));
   return viewHome();
 }
-const nav = active => `<nav class="tabs" id="tabs">${[['/', '👛 Accounts'], ['/add', '➕ Account']]
+const nav = active => `<nav class="tabs" id="tabs">${[['/', '👛 Accounts'], ['/add', '➕ Account'], ['/inspect', '🔍 QR check']]
   .map(([h, t]) => `<a href="#${h}" class="${h === active ? 'on' : ''}">${t}</a>`).join('')}</nav>`;
 
 // ---------- Accounts ----------
@@ -190,6 +192,28 @@ function confirmSend(api, a, { to, amountRao, fee, hex }) {
         <p class="small"><code>${esc(r.hash)}</code></p><a class="btn sec" href="${esc(r.url)}" target="_blank" rel="noopener">View on taostats.io</a><a class="btn" href="#/">Done</a></div>`;
     } catch (ex) { err($('#sendErr'), ex); }
   }));
+}
+
+// ---------- QR inspector ----------
+function viewInspect() {
+  title('QR check');
+  html(`${nav('/inspect')}<div class="card" id="inspCard"><h3>🔍 What is in a QR code?</h3>
+    <p class="small">Scan any QR code shown by the offline signer (signature or account). This page lists every byte it contains – locally, nothing is sent anywhere. The seed words are never part of a QR code.</p>
+    <div id="inspScan"></div><div id="inspRes"></div></div>
+    <div class="card small" id="inspLimit"><h3>What this check can and cannot show</h3>
+    <p>✓ It shows that a QR code contains <b>only</b> what it should (a signature or public account data) and nothing appended.</p>
+    <p>✗ It cannot prove that a signature itself does not hide anything: a manipulated program could encode secret data in the random part of a signature, and such a signature looks exactly like a normal one. No tool – online or offline – can detect that.</p>
+    <p>Real protection: only use the release files and compare their SHA-256 checksum, never take the offline device online again, and set a PIN.</p></div>`);
+  const run = () => scanPanel($('#inspScan'), (r, ctl) => {
+    $('#inspRes').innerHTML = `<div class="card ${r.ok ? 'ok' : 'warn'}" id="inspOut"><h3 id="inspType">${r.ok ? '✓' : '⚠️'} ${esc(r.type)}</h3>
+      <p id="inspSum">${esc(r.summary)}</p>
+      <table class="small insp"><thead><tr><th>Part</th><th>Bytes</th><th>Content</th></tr></thead><tbody>
+      ${r.parts.map(p => `<tr class="${p.ok ? '' : 'bad'}"><td>${p.ok ? '' : '⚠️ '}${esc(p.name)}</td><td>${p.len}</td><td><code>${esc(p.value)}</code>${p.note ? `<br><span class="muted">${esc(p.note)}</span>` : ''}</td></tr>`).join('')}
+      </tbody></table><p class="small muted" id="inspTotal">Total ${r.total} bytes = sum of the parts above.</p>
+      <button type="button" class="btn sec" id="inspAgain">Check another QR code</button></div>`;
+    on('#inspAgain', 'click', () => { $('#inspRes').innerHTML = ''; run(); });
+  }, { collector: inspectCollector, what: 'QR code', hint: 'Hold a QR code from the offline signer in the frame …', placeholder: '01… / pqsig:… / substrate:…' });
+  run();
 }
 
 addEventListener('hashchange', route);
